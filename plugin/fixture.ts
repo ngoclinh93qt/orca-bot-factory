@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import type { Env } from './core'
 
 export const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim()
+export const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim()
 
 export function makeMachine(): { env: Env; repo: string; root: string } {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'bf-')))

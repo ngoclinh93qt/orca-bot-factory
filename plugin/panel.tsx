@@ -146,8 +146,11 @@ function Install() {
         <KeyValue items={[
           { label: 'GitHub', value: info.slug, code: true },
           { label: 'Base branch', value: info.base ?? 'unknown (no origin/HEAD)' },
-          { label: 'Factory', value: info.installed ? `engine ${info.installed.engine}, line ${info.installed.line}` : 'not installed', tone: info.installed ? 'success' : 'neutral' }
+          { label: 'Factory', value: info.installed ? (info.installed.managed ? `engine ${info.installed.engine}, line ${info.installed.line}` : `its own factory/ (line ${info.installed.line})`) : 'not installed', tone: info.installed ? 'success' : 'neutral' }
         ]} />
+      ) : null}
+      {info?.installed && !info.installed.managed ? (
+        <Callout tone="neutral" title="Kept as it is">This repository has its own factory/, not one Bot Factory installed, so the panel never overwrites it. The other steps still work.</Callout>
       ) : null}
       {info?.missing.length ? (
         <Callout tone="warning" title="The dev line also needs">
@@ -156,7 +159,7 @@ function Install() {
       ) : null}
       <Row gap="sm" align="end">
         <Select label="Line" value={read(line)} options={(v?.lines ?? ['dev']).map((l) => ({ value: l, label: l }))} onChange={(x) => set(line, x)} />
-        <Button icon="download" disabled={!ready || read(busy)} onPress={() => start('install')}>{info?.installed ? 'Update' : 'Install'}</Button>
+        <Button icon="download" disabled={!ready || read(busy) || (info?.installed ? !info.installed.managed : false)} onPress={() => start('install')}>{info?.installed ? 'Update' : 'Install'}</Button>
       </Row>
       <Text muted size="xs">Copies the engine and the line into factory/. Your config.sh and edited line files are kept on update.</Text>
       <JobOut kind="install" />

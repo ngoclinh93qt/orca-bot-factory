@@ -54,7 +54,8 @@ export type RepoInfo = {
   name: string
   slug: string | null
   base: string | null
-  installed: { engine: string; line: string } | null
+  /** `managed` is false for a factory/ that install.sh did not write (the panel then never overwrites it). */
+  installed: { engine: string; line: string; managed: boolean } | null
   /** Files the dev line needs in the repo, missing ones listed. */
   missing: string[]
   /** factory/ has changes not committed, or is not on origin/<base> yet. */
@@ -73,10 +74,18 @@ export async function repoInfo(repo: string): Promise<RepoInfo> {
   info.slug = m ? m[1] : null
   const head = await run('git', ['-C', repo, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
   info.base = head.code ? null : head.out.replace(/^origin\//, '')
+  if (!info.base)
+    for (const b of ['main', 'master'])
+      if (!(await run('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `refs/remotes/origin/${b}`])).code) {
+        info.base = b
+        break
+      }
   const ver = read(path.join(repo, 'factory', '.factory-version'))
   if (ver) {
     const v = Object.fromEntries(ver.trim().split('\n').map((l) => l.split(' ') as [string, string]))
-    info.installed = { engine: v.engine ?? '?', line: v.line ?? '?' }
+    info.installed = { engine: v.engine ?? '?', line: v.line ?? '?', managed: true }
+  } else if (fs.existsSync(path.join(repo, 'factory', 'bin', 'lib.sh'))) {
+    info.installed = { engine: 'its own copy', line: fs.existsSync(path.join(repo, 'factory', 'bin', 'claim.sh')) ? 'dev' : '?', managed: false }
   }
   if (info.installed?.line === 'dev')
     info.missing = ['tools/dev/verify.sh', 'AGENTS.md', '.github/ISSUE_TEMPLATE/factory.md'].filter((f) => !fs.existsSync(path.join(repo, f)))
@@ -277,7 +286,9 @@ export async function live(env: Env, repo: string): Promise<Live> {
   }
   if (st) {
     out.paused = fs.existsSync(path.join(st, 'nhip', 'paused'))
-    out.lastTick = read(path.join(st, 'nhip', 'last'))?.trim() || null
+    const t = read(path.join(st, 'nhip', 'last'))?.trim() || ''
+    // tick.sh writes epoch seconds; show a readable UTC time.
+    out.lastTick = /^\d{9,}$/.test(t) ? new Date(Number(t) * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : t || null
   }
   return out
 }

@@ -7,10 +7,10 @@ import { activateWith } from './worker'
 
 test('lists repos, installs, refuses a second step at once, and holds Go live until factory/ is pushed', async () => {
   const { env, repo, root } = makeMachine()
-  const host = mockHost({ results: { 'project.list': { projects: [{ id: 'p', name: 'app', kind: 'git', hostId: null, path: repo }, { id: 'f', name: 'notes', kind: 'folder', hostId: null, path: '/x' }], truncated: false } } })
+  const host = mockHost({ results: { 'project.list': { projects: [{ id: 'p', name: 'app', kind: 'git', hostId: null, path: repo }, { id: 'f', name: 'notes', kind: 'folder', hostId: null, path: '/x' }, { id: 'l', name: 'web', kind: 'git', hostId: 'local', path: '/w' }, { id: 'r', name: 'far', kind: 'git', hostId: 'ssh-box', path: '/f' }], truncated: false } } })
   const worker = await mountWorker({ default: (orca) => activateWith(orca, env) }, { host })
   try {
-    assert.deepEqual(await worker.request('repos.list'), { repos: [{ name: 'app', path: repo }] })
+    assert.deepEqual(await worker.request('repos.list'), { repos: [{ name: 'app', path: repo }, { name: 'web', path: '/w' }] })
     const before = (await worker.request('overview.get', { repo })) as { repo: { installed: unknown }; lines: string[]; live: unknown }
     assert.deepEqual([before.repo.installed, before.lines.includes('dev'), before.live], [null, true, null])
 
@@ -23,6 +23,8 @@ test('lists repos, installs, refuses a second step at once, and holds Go live un
     assert.equal(done.code, 0)
 
     await assert.rejects(worker.request('job.start', { repo, kind: 'golive' }), /commit and push/)
+    fs.rmSync(`${repo}/factory/.factory-version`)
+    await assert.rejects(worker.request('job.start', { repo, kind: 'install' }), /not installed by Bot Factory/)
     await assert.rejects(worker.request('file.get', { repo, name: '../.ssh/id_rsa' as 'config.sh' }), /not an editable file/)
     const f = (await worker.request('file.get', { repo, name: 'config.sh' })) as { text: string }
     assert.ok(f.text.includes('FACTORY_REPO="acme/app"'))

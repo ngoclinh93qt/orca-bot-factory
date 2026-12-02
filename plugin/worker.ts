@@ -28,8 +28,10 @@ export function activateWith(orca: OrcaWorkerApi, env: Env): void {
     try {
       if (!orca.host.has('project.list')) return { repos: [] }
       const r = await orca.host.call('project.list', {})
-      return { repos: r.projects.filter((p) => p.kind === 'git' && !p.hostId).map((p) => ({ name: p.name, path: p.path })) }
-    } catch {
+      // Only repos on this machine: the scripts run here. Orca marks them hostId "local" (or none).
+      return { repos: r.projects.filter((p) => p.kind === 'git' && !p.hidden && (!p.hostId || p.hostId === 'local')).map((p) => ({ name: p.name, path: p.path })) }
+    } catch (e) {
+      orca.log(`project.list failed: ${e instanceof Error ? e.message : String(e)}`)
       return { repos: [] }
     }
   })
@@ -64,6 +66,7 @@ export function activateWith(orca: OrcaWorkerApi, env: Env): void {
     if (running(repo)) throw Object.assign(new Error('another step is still running'), { code: 'conflict' })
     if (kind !== 'install' && !info.installed) throw bad('install the factory first')
     if (kind === 'install' && line && !lines(env).includes(line)) throw bad('unknown line')
+    if (kind === 'install' && info.installed && !info.installed.managed) throw bad('this factory/ was not installed by Bot Factory; update it by hand')
     if (kind === 'golive' && (info.uncommitted || info.notPushed)) throw bad('commit and push factory/ first')
     const job = startJob(env, kind, repo, (j) => {
       jobs.set(j.id, j)

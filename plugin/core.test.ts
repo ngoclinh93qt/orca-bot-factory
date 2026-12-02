@@ -6,7 +6,7 @@ import {
   applySouls, botPrompt, botStates, live, readFactoryFile, repoInfo, setPaused, startJob, stationProblems, writeFactoryFile,
   type Env, type Job
 } from './core'
-import { makeMachine, SRC } from './fixture'
+import { git, makeMachine, SRC } from './fixture'
 
 const until = (env: Env, kind: Parameters<typeof startJob>[1], repo: string, line?: string) =>
   new Promise<Job>((resolve) => startJob(env, kind, repo, (j) => j.done && resolve(j), line))
@@ -27,6 +27,11 @@ test('looks at a repository before and after installing the dev line', async () 
     assert.equal(info.uncommitted, true)
     assert.equal(info.notPushed, true)
     assert.ok(fs.existsSync(path.join(repo, 'factory', 'spec', 'bot-run-log-v1.schema.json')))
+    assert.equal(info.installed?.managed, true)
+    fs.rmSync(path.join(repo, 'factory', '.factory-version'))
+    assert.deepEqual((await repoInfo(repo)).installed, { engine: 'its own copy', line: 'dev', managed: false })
+    git(repo, 'symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
+    assert.equal((await repoInfo(repo)).base, 'main')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
