@@ -89,10 +89,10 @@ rm -f "$live/.git"; v6="$(push v6)"
 run >/dev/null; check "K3 lost .git: reason passed" yes "$(grep -q "could not create.*already exists" "$tmp/nhip-err" && echo yes)"
 rm -rf "$live"; out="$(run)"; check "K3 broken folder removed: next tick heals" "tick v6 $v6" "${out%% t0=*} $(git -C "$live" rev-parse HEAD)"
 
-# K5: the launcher is broken, a fix is on origin/main and this clone has not fetched it. The recovery line of RUN.md, run
+# K5: the launcher is broken, a fix is on origin/main and this clone has not fetched it. The recovery line of factory/README.md, run
 # exactly as written from the root of a stale checkout, installs the fix. Three kinds of checkout: A last pulled before the
 # launcher existed (no factory/bin/nhip.sh), B holding the broken launcher, C holding an older working copy (the owner's).
-line="$(grep -o '`[^`]*nhip.sh[^`]*install[^`]*`' "$src/RUN.md" | head -1 | tr -d '`')"
+line="$(grep -o '`[^`]*nhip.sh[^`]*install[^`]*`' "$src/README.md" | head -1 | tr -d '`')"
 git -C "$R" worktree add -q --detach "$tmp/ck-a" HEAD && git -C "$tmp/ck-a" rm -q factory/bin/nhip.sh && git -C "$tmp/ck-a" commit -qm no-launcher
 git -C "$R" worktree add -q --detach "$tmp/ck-b" HEAD && printf 'if then\n' >"$tmp/ck-b/factory/bin/nhip.sh"
 names=(A B C); dirs=("$tmp/ck-a" "$tmp/ck-b" "$R")
