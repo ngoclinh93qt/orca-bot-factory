@@ -191,15 +191,17 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
   const COLV = { vio: 'var(--vio)', blu: 'var(--blu)', yel: 'var(--yel)', grn: 'var(--grn)', tea: 'var(--tea)', org: 'var(--org)', pnk: 'var(--pnk)', red: 'var(--red)' }
   const MODELC = { opus: 'var(--org)', sonnet: 'var(--blu)', haiku: 'var(--tea)', fable: 'var(--pnk)', codex: 'var(--grn)', omp: 'var(--vio)', script: 'var(--mu)' }
-  const MODELN = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable', codex: 'GPT', omp: 'OMP', script: 'script' }
-  // The agent a chain link runs on (tick.sh): codex on Codex, omp on OMP (an Anthropic API key, billed per token and never
-  // limited), every other label on Claude Code (the Claude account, which stops at its 5-hour/weekly limit).
-  const AGENTS = [['claude', 'Claude Code'], ['omp', 'OMP'], ['codex', 'Codex']]
+  const MODELN = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable', codex: 'GPT', omp: 'OMP', opencode: 'OpenCode', pi: 'Pi', script: 'script' }
+  // The agent a chain link runs on (tick.sh): a label that names an agent runs on it, every other label on Claude Code (the Claude
+  // account, which stops at its 5-hour/weekly limit). These are the ones offered; a station may name any other in MODEL_LABELS (team.ts).
+  const AGENTS = [['claude', 'Claude Code'], ['omp', 'OMP'], ['codex', 'Codex'], ['opencode', 'OpenCode'], ['pi', 'Pi']]
   const AGENTN = Object.fromEntries(AGENTS)
   const TIERS = ['opus', 'sonnet', 'haiku', 'fable']
-  // OMP needs a full model id: the newest of each tier, used when a Claude link moves to OMP and no station names one yet.
+  // OMP, OpenCode and Pi need <provider>/<model>: the newest of each tier, used when a link moves there and no station names one yet.
   const OMP_IDS = { opus: 'anthropic/claude-opus-5-5', sonnet: 'anthropic/claude-sonnet-5-5', haiku: 'anthropic/claude-haiku-5-5', fable: 'anthropic/claude-fable-5-2' }
-  const agentOf = (label) => (label === 'codex' || label === 'omp' ? label : 'claude')
+  const agentOf = (label) => (!TIERS.includes(label) && (AGENTN[label] || (S.view && S.view.labels.includes(label))) ? label : 'claude')
+  const agentName = (id) => AGENTN[id] || id
+  const hasTier = (l) => TIERS.includes(l.label) || TIERS.some((t) => String(l.model).includes(t))
   function tierOf(l) {
     if (TIERS.includes(l.label)) return l.label
     const m = /(opus|sonnet|haiku|fable)/.exec(String(l.model))
@@ -292,7 +294,7 @@
   const ini = (n) => String(n || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
   const avatarOf = (name) => { const b = S.view.bots.find((x) => x.name.toLowerCase() === String(name).toLowerCase()); return b && b.avatar }
   const face = (name) => { const a = avatarOf(name); return a ? `<img src="${a}" alt="">` : `<span class="ini">${esc(ini(name))}</span>` }
-  const chip = (l) => `<span class="m" style="--mc:${MODELC[l.label] || 'var(--red)'}" title="${esc(`${l.label}:${l.model} · runs on ${AGENTN[agentOf(l.label)]}`)}">${esc(l.label === 'omp' ? `OMP ${MODELN[tierOf(l)]}` : MODELN[l.label] || l.label)}</span>`
+  const chip = (l) => `<span class="m" style="--mc:${MODELC[l.label] || (agentOf(l.label) !== 'claude' ? 'var(--vio)' : 'var(--red)')}" title="${esc(`${l.label}:${l.model} · runs on ${agentName(agentOf(l.label))}`)}">${esc(agentOf(l.label) !== 'claude' && l.label !== 'codex' && hasTier(l) ? `${MODELN[l.label] || l.label} ${MODELN[tierOf(l)]}` : MODELN[l.label] || l.label)}</span>`
   function chainHtml(r) {
     if (r.chain === 'script:-') return `<span class="m" style="--mc:var(--mu)" title="no model: runs ${esc(r.task)}">script · no tokens</span>`
     const c = chainOf(r.chain)
@@ -495,8 +497,9 @@
     const t = tierOf(l)
     if (agent === 'codex') return { label: 'codex', model: usual('codex') === 'codex' ? 'gpt-6.3-astra' : usual('codex') }
     if (agent === 'claude') return { label: t, model: usual(t) }
-    const seen = S.d.rows.flatMap((r) => chainOf(r.chain)).find((x) => x.label === 'omp' && tierOf(x) === t)
-    return { label: 'omp', model: seen ? seen.model : OMP_IDS[t] }
+    const used = S.d.rows.flatMap((r) => chainOf(r.chain)).filter((x) => x.label === agent)
+    const seen = used.find((x) => hasTier(x) && tierOf(x) === t) || used.find((x) => !hasTier(x)) // that tier there, else the other model you use there
+    return { label: agent, model: seen ? seen.model : OMP_IDS[t] }
   }
   // Make `agent` the station's default, keeping every model as a fallback where it can, so switching back undoes it.
   // Claude Code ⇄ OMP: the first Claude-family model keeps its tier; a link of that tier on the agent moves to the front,
@@ -520,7 +523,7 @@
     for (const l of c) if (!out.some((x) => x.label === l.label && x.model === l.model)) out.push(l)
     r.chain = out.map((l) => `${l.label}:${l.model}`).join(',')
   }
-  // The default agent of some stations: 'claude' | 'omp' | 'codex', '' for none, 'mixed' when they differ.
+  // The default agent of some stations: an agent id, '' for none, 'mixed' when they differ.
   function defaultAgentOf(rows) {
     const a = new Set(rows.filter((r) => r.chain !== 'script:-').map((r) => { const c = chainOf(r.chain); return c.length ? agentOf(c[0].label) : '' }))
     return a.size === 1 ? [...a][0] : a.size ? 'mixed' : ''
@@ -531,7 +534,7 @@
     const on = cur === '' || cur === 'mixed' ? AGENTS[0][0] : cur
     return `<div class="seg">${AGENTS.map(([id, n], i) => `<button data-act="${act}" data-v="${id}" class="${on === id ? 'on' : ''}" title="${i ? '' : 'Recommended: runs on the Claude subscription, no per-token bill'}">${n}${i ? '' : ' <small>(recommended)</small>'}</button>`).join('')}</div>`
   }
-  const AGENT_HINT = 'The first model runs; when it hits a limit the next one does. Claude Code stops at the Claude account\'s 5-hour/weekly limit, Codex at its own. OMP runs Claude on your Anthropic API key (~/.omp/.env), billed per token and never limited, so models after an OMP link do not run.'
+  const AGENT_HINT = 'The first model runs; when it hits a limit the next one does. Claude Code stops at the Claude account\'s 5-hour/weekly limit, Codex at its own. OMP, OpenCode and Pi run any provider/model you signed them in to; their limits cannot be read here, so models after one of them do not run.'
   function cronHint(c) {
     const f = fires(c)
     if (!f) return 'not a 5-field cron schedule'
@@ -558,9 +561,9 @@
         ${script ? '' : field('Default agent', agentSeg(defaultAgentOf([r]), 'stAgent'), 'Which agent runs this station first: a fallback on that agent moves to the front, else the first model moves to it.')}
         ${script ? '' : field('Models, in order of preference', chain.map((l, k) => {
             const ag = agentOf(l.label)
-            const tier = ag === 'codex' ? '' : `<select data-act="tier" data-k="${k}" title="Model">${TIERS.map((x) => `<option value="${x}" ${x === tierOf(l) ? 'selected' : ''}>${MODELN[x]}</option>`).join('')}</select>`
+            const tier = ag === 'codex' || !hasTier(l) ? '' : `<select data-act="tier" data-k="${k}" title="Model">${TIERS.map((x) => `<option value="${x}" ${x === tierOf(l) ? 'selected' : ''}>${MODELN[x]}</option>`).join('')}</select>`
             return `<div class="link"><span class="no">${k + 1}</span>
-            <select data-act="agent" data-k="${k}" title="Agent">${AGENTS.map(([id, n]) => `<option value="${id}" ${id === ag ? 'selected' : ''}>${n}</option>`).join('')}</select>
+            <select data-act="agent" data-k="${k}" title="Agent">${(AGENTN[ag] ? AGENTS : [...AGENTS, [ag, ag]]).map(([id, n]) => `<option value="${id}" ${id === ag ? 'selected' : ''}>${n}</option>`).join('')}</select>
             ${tier}<input type="text" data-act="model" data-k="${k}" value="${esc(l.model)}" spellcheck="false" placeholder="model id"${tier ? '' : ' class="solo"'}>
             <span class="ops"><button class="btn sm" data-act="up" data-k="${k}" ${k ? '' : 'disabled'} title="Prefer it">↑</button><button class="btn sm" data-act="rmLink" data-k="${k}" ${chain.length > 1 ? '' : 'disabled'} title="Remove">✕</button></span></div>`
           }).join('') +
@@ -822,7 +825,7 @@
       else if (t.dataset.act === 'agent' || t.dataset.act === 'tier') {
         const c = chainOf(r.chain), k = Number(t.dataset.k)
         if (t.dataset.act === 'agent') c[k] = onAgent(c[k], t.value)
-        else if (c[k].label === 'omp') c[k] = onAgent({ label: t.value, model: t.value }, 'omp')
+        else if (agentOf(c[k].label) !== 'claude') c[k] = onAgent({ label: t.value, model: t.value }, c[k].label)
         else c[k] = { label: t.value, model: usual(t.value) }
         r.chain = c.map((l) => `${l.label}:${l.model}`).join(',')
       }

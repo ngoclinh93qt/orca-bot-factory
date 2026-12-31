@@ -151,15 +151,15 @@ due="$(i=0; while IFS=$'\t' read -r k s; do
 done <<<"$SLOTS" | sort -n -k1,1 -k2,2 | cut -f3 | tr '\n' ' ')"
 
 # Model limits: read once per tick, only when a station is due or a lease exists (lane.sh's rules).
-# Every label other than codex and omp runs on Claude, so the account's 5-hour/weekly limit stops it (claude-limited.sh).
-# omp runs on OMP with an Anthropic API key (pay per token, see docs/INSTALL.md): no subscription limit, so it is never limited here.
+# A label that names no other agent (agent_of in lib.sh) runs on Claude, so the account's 5-hour/weekly limit stops it (claude-limited.sh).
+# The limits of omp, opencode, pi and the others cannot be read here, so they are never limited.
 LIM_fable=1 LIM_codex=1 LIM_claude=1
 if [ -n "$due" ] || ls "$N"/*.lease >/dev/null 2>&1; then
 	"$B/fable-limited.sh" 2>/dev/null && LIM_fable=0
 	"$B/codex-limited.sh" 2>/dev/null && LIM_codex=0
 	"$B/claude-limited.sh" account 2>/dev/null && LIM_claude=0
 fi
-limited() { case "$1" in fable) return "$LIM_fable" ;; codex) return "$LIM_codex" ;; omp) return 1 ;; *) return "$LIM_claude" ;; esac; }
+limited() { case "$1" in fable) return "$LIM_fable" ;; codex) return "$LIM_codex" ;; *) [ "$(agent_of "$1")" != claude ] || return "$LIM_claude"; return 1 ;; esac; }
 
 # Release a lease: (b) past the station's TTL, (e) the run is over: Orca deletes a one-off run's automation when its run ends,
 # so a lease whose automation is no longer listed is released at once, `lease-ended` if the run marked it started, else
@@ -210,16 +210,20 @@ for f in "$N"/*.lease; do
 		[ "$ran" = '?' ] || "$ORCA" automations remove --id "$id" --json >/dev/null 2>&1 || err "could not remove run $id of $k"
 	fi
 	[ -n "$why" ] || continue
+	# The run's last line, when it did not write it itself (run-end.sh). A failure here must not keep the station from working.
+	jq -e '.closed' "$f" >/dev/null 2>&1 || bash "$B/run-end.sh" "$k" "$(cat "$f")" "$why" >/dev/null || err "could not write how the run of $k ended"
 	rm -f "$f"; log_run nhip "$k" "lease-$why" 0 "$model $id${skipnote:+ ($skipnote)}"; skipnote=""
 done
 
 station() { # one station: precheck → machine slot → create → lease → .slot. Exit 3 (runs in a subshell): no machine slot.
-	local k="$1" s="$2" bot name chain eff cron grace pre sec task
+	local k="$1" s="$2" bot name chain eff cron grace pre sec task found="" ref="" first=""
 	IFS=$'\t' read -r k bot name chain eff cron grace pre sec task <<<"$(row "$k")"
 	if [ "$pre" != - ]; then
 		# shellcheck disable=SC2086
 		set -- $pre
-		"$B/$1" "${@:2}" >/dev/null 2>&1 || { put "$N/$k.slot" "$s"; rm -f "$N/$k.wait"; return 0; }
+		found="$(trap - ERR; FACTORY_TICK=1 "$B/$1" "${@:2}" 2>/dev/null)" || { put "$N/$k.slot" "$s"; rm -f "$N/$k.wait"; return 0; }
+		# What next-pr.sh prints: the PR it found, kept in the lease for run-end.sh, and "first=<label>", the model that goes first for it.
+		ref="$(sed -nE 's/^([0-9]+)$/pr#\1/p' <<<"$found" | head -1)"; first="$(sed -n 's/^first=//p' <<<"$found" | head -1)"
 	fi
 	# A script station (chain "script:-"): the task column is a factory/bin command that does the whole job and logs it
 	# (ship.sh, digest.sh), so no model runs: it starts in the background, one at a time (lockf), output in nhip/<key>.log.
@@ -252,6 +256,9 @@ station() { # one station: precheck → machine slot → create → lease → .s
 		[ "$g" = 0 ] || { alarm "station $k: machine gate $SLOT exited $g"; exit 4; }
 	fi
 	local p l m="" agent=claude chosen=""
+	[ -z "$first" ] || chain="$(tr ',' '\n' <<<"$chain" | awk -v f="$first:" 'index($0, f) == 1 { print; next } { rest = rest $0 "\n" } END { printf "%s", rest }' | paste -sd, -)"
+	chain="$(my_models "$chain")"
+	[ -n "$chain" ] || { put "$N/$k.slot" "$s"; alarm "station $k: no model left; give one in FACTORY_MODELS a model id, such as opencode:<provider>/<model>"; return 0; }
 	IFS=, read -r -a parts <<<"$chain"
 	for p in "${parts[@]}"; do
 		l="${p%%:*}" m="${p#*:}"
@@ -260,7 +267,7 @@ station() { # one station: precheck → machine slot → create → lease → .s
 	# Every model of the chain is out of limit: a run would die at once and wake up stale at the reset, so skip this slot.
 	# A limit with no reset time ends after FACTORY_CODEX_PROBE_MIN minutes, and then a probe run goes out as before.
 	if [ -z "$chosen" ]; then put "$N/$k.slot" "$s"; rm -f "$N/$k.wait"; log_run nhip "$k" skip-limited 0 "$chain"; return 0; fi
-	case "$chosen" in codex | omp) agent="$chosen" ;; esac
+	agent="$(agent_of "$chosen")"
 	local prompt="Project: $P ($M, GitHub $FACTORY_REPO). Station: $sec. Follow $FACTORY_DIR/RUN.md."
 	[ "$task" = - ] || prompt="$prompt Task for this run: $task."
 	prompt="$prompt Lease: $k:$NOW." # the run's own <at>: an old run's lease.sh never touches a new run's lease
@@ -272,8 +279,8 @@ station() { # one station: precheck → machine slot → create → lease → .s
 		--by "$(date -u -r $(($(date +%s) + 60)) +%FT%TZ)" --timezone "$TZ_" --prompt "$prompt" --json 2>"$N/create.err" || true)"
 	id="$(jq -r '.result.automation.id // empty' <<<"$out" 2>/dev/null || true)"
 	if [ -z "$id" ]; then err "station $k: automations create returned no id: $(tr '\n' ' ' <"$N/create.err" | cut -c1-300)"; return 0; fi
-	jq -cn --argjson at "$NOW" --argjson slot "$s" --arg id "$id" --arg m "$chosen" \
-		'{at:$at, slot:$slot, automation_id:$id, model:$m}' >"$N/$k.lease.tmp" && mv "$N/$k.lease.tmp" "$N/$k.lease"
+	jq -cn --argjson at "$NOW" --argjson slot "$s" --arg id "$id" --arg m "$chosen" --arg sp "$m" --arg r "$ref" \
+		'{at:$at, slot:$slot, automation_id:$id, model:$m, spec:$sp} + (if $r == "" then {} else {ref:$r} end)' >"$N/$k.lease.tmp" && mv "$N/$k.lease.tmp" "$N/$k.lease"
 	put "$N/$k.slot" "$s"; rm -f "$N/$k.wait" "$N/slot-wait" # a dispatch ends the wait episode (#286 K4)
 	log_run nhip "$k" dispatched 0 "$chosen $m $id"
 }
@@ -303,7 +310,7 @@ if [ -n "$due" ]; then
 		fi
 	else
 		if [ -e "$N/outage" ] || [ -e "$STATE_DIR/auth-reported" ]; then
-			put "$STATE_DIR/auth-cleared" "$(now)"; rm -f "$N/outage" "$STATE_DIR/auth-reported"
+			put "$STATE_DIR/auth-cleared" "$(now)"; rm -f "$N/outage" "$STATE_DIR/auth-reported" "$N"/*.hold "$N"/*.infra
 		fi
 	fi
 fi
@@ -312,6 +319,8 @@ noslot=0
 for k in $due; do
 	s="$(slot_of "$k")"
 	[ ! -f "$N/$k.lease" ] || continue # the previous run is still going: no duplicate dispatch, .slot unchanged
+	# Its last runs failed on the machine (run-end.sh): wait. Never the Medic, which looks into it.
+	if [ "$(cat "$N/$k.hold" 2>/dev/null || echo 0)" -gt "$NOW" ] && [ "$(row "$k" | cut -f9)" != medic ]; then continue; fi
 	grace="$(row "$k" | cut -f7)"
 	if [ "$k" != "$urgent" ] && [ $((NOW - s)) -gt $((grace * 60)) ]; then
 		put "$N/$k.slot" "$s"; rm -f "$N/$k.wait"; log_run nhip "$k" skip-grace 0 "slot $(date -r "$s" '+%d/%m %H:%M')"

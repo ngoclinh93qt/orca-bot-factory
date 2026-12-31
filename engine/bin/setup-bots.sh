@@ -20,6 +20,9 @@ rm_auto() { # full name
 	local id; id="$(id_of "$1")"; [ -n "$id" ] || return 0
 	"$ORCA" automations remove --id "$id" --json >/dev/null && echo "removed $1"
 }
+# The two alarm runs below: a cheap model, or what FACTORY_MODELS leaves of it.
+am="$(my_models sonnet:sonnet)"; [ -n "$am" ] || die "give one model in FACTORY_MODELS a model id, such as opencode:<provider>/<model>"
+aa="$(agent_of "${am%%:*}")" am="${am#*:}"
 mk() { # bot name agent model effort trigger grace precheck section task
 	local bot="$1" name="$P · $2" agent="$3" model="$4" eff="$5" trig="$6" g="$7" pre="$8" sec="$9" task="${10:-}" pc=() w=""
 	local prompt="Project: $P ($M, GitHub $FACTORY_REPO). Station: $sec. Follow $M/factory/RUN.md.${task:+ Task for this run: $task.}"
@@ -55,10 +58,10 @@ if [ "$MODE" = nhip ]; then
 	prompt="Nhịp alarm run ($P). Read the last 20 lines of $STATE_DIR/nhip/error.log if it exists; if not, report \"the Nhịp precheck could not run\", with the output of \`git -C $M-wt/factory-live log -1 --oneline\` and the paths $L and $M-wt/factory-live/factory/bin/tick.sh. Send the owner 3 lines in Vietnamese: what happened, since when, what to do. Change nothing."
 	pc=(--precheck "\"$L\"; [ \$? -eq 1 ] && exit 1; exit 0" --precheck-timeout 120 --missed-run-grace-minutes 10)
 	if [ -n "$id" ]; then
-		"$ORCA" automations edit "$id" --prompt "$prompt" --agent claude --model sonnet --effort low --trigger "*/5 * * * *" \
+		"$ORCA" automations edit "$id" --prompt "$prompt" --agent "$aa" --model "$am" --effort low --trigger "*/5 * * * *" \
 			--timezone "$TZ_" "${pc[@]}" --json >/dev/null && echo "updated $name" || die "Orca did not update the automation $name"
 	else
-		"$ORCA" automations create --bot Laurie --name "$name" --agent claude --model sonnet --effort low --runs-in new \
+		"$ORCA" automations create --bot Laurie --name "$name" --agent "$aa" --model "$am" --effort low --runs-in new \
 			--results-to chat --trigger "*/5 * * * *" --timezone "$TZ_" "${pc[@]}" --enabled --prompt "$prompt" --json >/dev/null &&
 			echo "created $name" || die "Orca did not create the automation $name"
 	fi
@@ -69,10 +72,10 @@ if [ "$MODE" = nhip ]; then
 	prompt="Nhịp watch ($P). Read $W/nhip.state (first_seen, last_run, alarmed) and \`orca automations list --json\`; find the automation named exactly \"$P · Nhịp\". If it is disabled or missing, send the owner one short message in ${FACTORY_CHAT_LANGUAGE:-English}: which one is off or missing, last_run, and first_seen (say it is only an upper bound, not the moment it was switched off), and how to fix it: turn it on again in Orca, or run factory/bin/setup-bots.sh if it is missing. If \`orca automations list\` fails or is unreadable, say instead that the watch could not read Orca, so Nhịp's state is unknown. If Nhịp is enabled, reply NO_REPLY. Change nothing and do not re-enable anything."
 	pc=(--precheck "NHIP_NAME=\"$P · Nhịp\" WATCH_DIR=\"$W\" ORCA=\"$ORCA\" bash \"$W/nhip-watch.sh\"" --precheck-timeout 60 --missed-run-grace-minutes 10)
 	if [ -n "$id" ]; then
-		"$ORCA" automations edit "$id" --prompt "$prompt" --agent claude --model sonnet --effort low --trigger "*/30 8-22 * * *" \
+		"$ORCA" automations edit "$id" --prompt "$prompt" --agent "$aa" --model "$am" --effort low --trigger "*/30 8-22 * * *" \
 			--timezone "$TZ_" "${pc[@]}" --json >/dev/null && echo "updated $name" || die "Orca did not update the automation $name"
 	else
-		"$ORCA" automations create --bot Laurie --name "$name" --agent claude --model sonnet --effort low --runs-in new \
+		"$ORCA" automations create --bot Laurie --name "$name" --agent "$aa" --model "$am" --effort low --runs-in new \
 			--results-to chat --trigger "*/30 8-22 * * *" --timezone "$TZ_" "${pc[@]}" --enabled --prompt "$prompt" --json >/dev/null &&
 			echo "created $name" || die "Orca did not create the automation $name"
 	fi
@@ -88,14 +91,13 @@ echo "$existing" | jq -r --arg p "$P · " '.. | objects | select(.once? != null 
 	while read -r id; do "$ORCA" automations remove --id "$id" --json >/dev/null && echo "removed pending run $id"; done
 rm -f "$STATE_DIR"/nhip/*.lease
 while IFS=$'\t' read -r key bot name chain eff cron grace pre sec task; do
-	IFS=, read -r -a parts <<<"$chain"; labels=""
+	chain="$(my_models "$chain")"; IFS=, read -r -a parts <<<"$chain"; labels=""
 	for p in "${parts[@]}"; do labels="${labels:+$labels,}${p%%:*}"; done
 	[ "$pre" = - ] && pre="" || pre="$B/$pre"
 	[ "$task" = - ] && task=""
 	i=0
 	for p in "${parts[@]}"; do
-		l="${p%%:*}" m="${p#*:}" a=claude n="$name" c="$pre"
-		case "$l" in codex | omp) a="$l" ;; esac
+		l="${p%%:*}" m="${p#*:}" a="$(agent_of "${p%%:*}")" n="$name" c="$pre"
 		[ "$i" = 0 ] || n="$name$(suffix "$l")"
 		[ "${#parts[@]}" = 1 ] || c="$B/lane.sh $labels $l${pre:+ $pre}"
 		mk "$bot" "$n" "$a" "$m" "$eff" "$cron" "$grace" "$c" "$sec" "$task"

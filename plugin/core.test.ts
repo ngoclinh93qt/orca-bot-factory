@@ -152,7 +152,7 @@ test('builds the Team view and saves one station only after checking it', async 
     const ok = await changeStation(env, repo, 'check', { cron: '0 9 * * *', effort: 'medium' }, v.hash, true)
     assert.equal(ok.ok, true)
     const after = readFactoryFile(repo, 'stations.tsv')!
-    assert.ok(after.includes('\tGilfoyle\tCheck (large)\tfable:claude-fable-5-2,codex:gpt-6.3-astra,opus:opus\tmedium\t0 9 * * *\t'))
+    assert.ok(after.includes('\tGilfoyle\tCheck (large)\tcodex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2\tmedium\t0 9 * * *\t'))
     assert.equal(after.split('\n').length, before.split('\n').length)
     assert.equal((await teamView(env, repo)).hash, ok.hash)
 

@@ -22,7 +22,7 @@ one() { # version [much]
 	check "$w: main has it" "$now_version" "$(version_of "$n")"
 	check "$w: the checkout follows" "" "$(git -C "$d" status --porcelain)$(git -C "$d" diff origin/main)"
 	check "$w: settings as before" "" "$(comm -23 <(sort <<<"$before") <(settings "$f" | sort))"
-	check "$w: stations as before" "" "$(comm -23 <(sort <<<"$t") <(table "$f" | sort))"
+	check "$w: stations as before" "" "$(comm -23 <(since <<<"$t" | sort) <(table "$f" | sort))"
 	check "$w: Dinesh's old soul is updated" "" "$(diff "$here/bots/dinesh/SOUL.md" "$HOME/.orca/bots/dinesh/SOUL.md")"
 	check "$w: Gilfoyle's edited soul is kept" "$edited" "$(cat "$HOME/.orca/bots/gilfoyle/SOUL.md")"
 	check "$w: not left paused or unfinished" "" "$(ls "$d/.git/factory/nhip/paused" "$d/.git/factory/update/journal" 2>/dev/null)"

@@ -2,16 +2,17 @@
 # Precheck that picks the model along a fallback chain: lane.sh <chain> <this station's model> [precheck command...]
 #   chain: models in order of preference, e.g. fable,codex,opus. The station runs when every model before it is out of limit
 #   and its own model is not; when every model is out (a limit with no reset time ends after FACTORY_CODEX_PROBE_MIN minutes), none runs.
-#   Then runs the precheck command, if any. Every model other than codex and omp runs on Claude and stops at the account's limit;
-#   omp (OMP on an Anthropic API key) is never limited.
+#   Then runs the precheck command, if any. A Claude model stops at the account's limit, codex at its own; any
+#   other agent (omp, opencode, pi...) is never limited here.
 # The old form still works: lane.sh codex|fallback [command...] = chain codex,opus.
 here="$(dirname "$0")"
+eval "$(grep -E '^(AGENTS=|agent_of\(\))' "$here/lib.sh")" # only these two: lib.sh itself needs gh and the repo
 case "${1:-}" in
 codex) set -- codex,opus codex "${@:2}" ;;
 fallback) set -- codex,opus opus "${@:2}" ;;
 esac
 chain="${1:?chain, e.g. fable,codex,opus}"; mine="${2:?model of this station}"; shift 2
-limited() { case "$1" in omp) return 1 ;; codex) "$here/codex-limited.sh" ;; fable) "$here/fable-limited.sh" ;; *) "$here/claude-limited.sh" account ;; esac; }
+limited() { case "$1" in codex) "$here/codex-limited.sh" ;; fable) "$here/fable-limited.sh" ;; *) [ "$(agent_of "$1")" = claude ] && "$here/claude-limited.sh" account ;; esac; }
 IFS=, read -r -a models <<<"$chain"
 found=0
 for m in "${models[@]}"; do

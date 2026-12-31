@@ -26,6 +26,8 @@ keep_fail_log() {
 	ls -t "$STATE_DIR"/logs/gate-*-fail-*.log | tail -n +21 | xargs rm -f
 	echo "$keep"
 }
+# The same failure gives the same mark on every commit (loops.sh counts it): its error lines without numbers, hashes and times.
+fail_sig() { { LC_ALL=C grep -aiE 'error|fail|panic|RuleID:|File:' "$log" || true; } | LC_ALL=C sed -E 's/[0-9a-fA-F]{7,}//g; s/[0-9]+//g' | LC_ALL=C sort -u | shasum | cut -c1-12; }
 # Scan for secrets BEFORE the first push: no Git object leaves the machine while in doubt. A scanner error also stops.
 # Only masked facts are written (rule name, file, commit); never the matching line itself.
 # The built-in patterns below always run; gitleaks runs first when installed (its default rules miss the project's key file, #272).
@@ -98,7 +100,7 @@ scan_secrets() {
 scan_rc=0; scan_secrets >"$log" 2>&1 || scan_rc=$?
 if [ "$scan_rc" -ne 0 ]; then
 	reason=secret; [ "$scan_rc" -ne 1 ] && reason=scanner
-	kept="$(keep_fail_log)"; log_run gate "$sha" "fail:$reason" 0 "scanner=$scanner $kept"; echo "GATE=fail:$reason (not pushed${checkpoint:+, checkpoint}) LOG=$kept"; tail -40 "$log"; exit 1
+	kept="$(keep_fail_log)"; log_run gate "$sha" "fail:$reason" 0 "scanner=$scanner sig=$(fail_sig) $kept"; echo "GATE=fail:$reason (not pushed${checkpoint:+, checkpoint}) LOG=$kept"; tail -40 "$log"; exit 1
 fi
 push_branch "$branch"
 if [ -n "$checkpoint" ]; then log_run gate "$sha" checkpoint 0 "scanner=$scanner $branch"; echo "CHECKPOINT=pushed $branch ${sha:0:12}"; exit 0; fi
@@ -117,5 +119,5 @@ verify_ref="${FACTORY_LEDGER_SHA:-origin/$FACTORY_BASE}"
 if [ -z "$fail" ]; then
 	post success "verify.sh green (3 E2E) · log $(basename "$log")"; log_run gate "$sha" pass 0 "scanner=$scanner"; echo "GATE=pass LOG=$log"
 else
-	kept="$(keep_fail_log)"; post failure "failed: $fail · log $(basename "$kept")"; log_run gate "$sha" "fail:$fail" 0 "scanner=$scanner $kept"; echo "GATE=fail:$fail LOG=$kept"; tail -40 "$log"; exit 1
+	kept="$(keep_fail_log)"; post failure "failed: $fail · log $(basename "$kept")"; log_run gate "$sha" "fail:$fail" 0 "scanner=$scanner sig=$(fail_sig) $kept"; echo "GATE=fail:$fail LOG=$kept"; tail -40 "$log"; exit 1
 fi

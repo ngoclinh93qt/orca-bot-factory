@@ -60,4 +60,16 @@ check "no summary file: old text kept once" 1 "$(grep -c 'Old summary text' "$SE
 check "no summary file: one Closes line, no old fixes line" "1 0" "$(sent_closes) $(grep -ci '^fixes #9' "$SENT_FILE")"
 check "no summary file: one gate line, for this HEAD" "1 1" "$(gate_lines) $(grep -c "green on $(git -C "$tmp/repo" rev-parse --short=12 HEAD)" "$SENT_FILE")"
 
+# An unfinished handoff: no summary, an empty one, or the old placeholder. It stops before anything is written, and says what is missing.
+: >"$PR_FILE"
+for c in "" "  " "(the Builder wrote no summary)"; do
+	rm -f "$summary"; [ -z "$c" ] || printf '%s\n' "$c" >"$summary"
+	openpr; check "unfinished ('$c'): refused, nothing written" "1 0" "$? $(grep -cE '^(pr create|api -X)' "$LOG")"
+done
+rm -f "$summary"; check "it names the missing file" 1 "$(cd "$tmp/repo" && "$bin/open-pr.sh" 9 2>&1 | grep -c 'Missing: the summary in .*summary-9.md')"
+echo 7 >"$PR_FILE"; printf 'Closes #9\n\n(the Builder wrote no summary)\n\n---\nBuilder·opus · gate `factory/checks` green on 0123456789ab\n' >"$BODY_FILE"
+openpr; check "a rework of a PR that never had one: refused" 1 "$?"
+: >"$PR_FILE"; rm -f "$summary"; FACTORY_REQUIRE_SUMMARY=0 openpr; check "switched off: opened as before" "0 1" "$? $(grep -c 'the Builder wrote no summary' "$SENT_FILE")"
+printf 'Adds the thing.\n' >"$summary"; openpr; check "with a summary: opened" "0 1" "$? $(grep -c '^pr create' "$LOG")"
+
 [ "$fails" -eq 0 ] && echo "PASS" || { echo "$fails failed"; exit 1; }

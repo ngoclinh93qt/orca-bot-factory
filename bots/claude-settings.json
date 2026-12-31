@@ -28,17 +28,7 @@
       "mcp__claude_ai_Google_Drive"
     ]
   },
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "autoCompactWindow": 120000
-    },
-    "claude-fable-5-2": {
-      "autoCompactWindow": 120000
-    },
-    "claude-sonnet-5-5": {
-      "autoCompactWindow": 120000
-    }
-  },
+  "autoCompactWindow": 200000,
   "env": {
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",

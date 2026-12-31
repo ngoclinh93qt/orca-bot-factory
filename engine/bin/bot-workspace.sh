@@ -56,6 +56,11 @@ git -C "$FACTORY_MAIN_CHECKOUT" worktree add -q --detach "$dir" "origin/$FACTORY
 # The run's lease, in the worktree's own git folder (gone with the worktree): once that lease is done or expired, disk-sweep.sh
 # removes the worktree at the next tick when it is clean, pushed and idle, even if the run skipped RUN.md step 5 (#426).
 [ -z "$lease" ] || echo "$lease" >"$(git -C "$dir" rev-parse --absolute-git-dir)/factory-lease"
+# And the worktree's name in the lease: run-end.sh finds this run's lines in the run log by it.
+lf="$STATE_DIR/nhip/${lease%%:*}.lease"
+if [ -n "$lease" ] && [ -f "$lf" ] && [ "$(jq -r .at "$lf" 2>/dev/null)" = "${lease#*:}" ]; then
+	{ jq -c --arg w "$(basename "$dir")" '.ws = $w' "$lf" >"$lf.tmp.$$" && mv "$lf.tmp.$$" "$lf"; } || echo "factory: warning: could not write the worktree in lease $lease" >&2
+fi
 # Optional shared build pool (config.sh FACTORY_SHARED_TARGET, e.g. "target" for Rust): the worktree's <name> is a symlink to a
 # free slot of the factory's one pool (build-slot.sh), so a run reuses an earlier build and a removed worktree leaves nothing big
 # behind. One pick at a time for the whole factory: lockf drops the lock when the process dies; -k keeps the file so waiters

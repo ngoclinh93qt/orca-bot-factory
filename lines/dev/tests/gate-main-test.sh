@@ -61,6 +61,7 @@ printf '#!/usr/bin/env bash\necho main-verify-v2\nexit 1\n' >"$tmp/seed/tools/de
 git -C "$tmp/seed" commit -qam v2 && git -C "$tmp/seed" push -q origin HEAD:main
 echo more >>"$R/proof.txt"; git -C "$R" commit -qam more
 out="$(gate "$S/bin/gate.sh")"; check "K3 gate fails on main's newer verify.sh" 1 "$?"
+check "K3 the run log names the error by a mark" 1 "$(tail -1 "$S/runs.jsonl" | grep -cE '"fail:verify".* sig=[0-9a-f]{12} ')"
 has "K3 newer verify.sh ran" "main-verify-v2" "$(cat "$S"/logs/gate-*.log)"
 
 # K4: origin unreadable: the gate stops, it never falls back to the branch's copies.
