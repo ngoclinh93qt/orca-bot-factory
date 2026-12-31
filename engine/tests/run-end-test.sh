@@ -54,6 +54,9 @@ check "real model and tokens" "item=- model=claude-opus-5-6 tokens=300" "$(jq -r
 new; say claude-opus-5-6 99; end $W - sonnet; check "not the given model: noted" "item=- given=sonnet ran=claude-opus-5-6" "$(jq -r 'select(.result=="model-mismatch").note' "$runs")"
 new; say claude-fable-5-2 99; end $W - claude-fable-5-2; check "a full model name matches" 0 "$(grep -c model-mismatch "$runs")"
 
+new; say us.anthropic.claude-opus-5-6-v1 99; end $W - opus; check "any provider's model id counts" "1 0" "$(grep -c 'tokens=100"' "$runs") $(grep -c model-mismatch "$runs")"
+new; say claude-opus-5-6 99; end $W - best; check "an alias without a family is not compared" 0 "$(grep -c model-mismatch "$runs")"
+
 # lease.sh done writes the line once and releases; tick.sh does not write it again for a closed lease (tick-test.sh).
 new; jq -cn --argjson at $at --arg w $W '{at:$at,model:"opus",ws:$w}' >"$N/k.lease"
 "$bin/lease.sh" done k:$at; "$bin/lease.sh" done k:$at

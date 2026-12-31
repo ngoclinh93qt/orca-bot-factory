@@ -31,4 +31,9 @@ rm -rf "$T/p/s"; rec a seven_day null "You've hit your weekly limit"
 check "no reset time: out for the probe window" 0 "$(LIMIT_NOW=$((now - 1800)) CLAUDE_PROJECTS="$T/p" factory/bin/claude-limited.sh 2>/dev/null; echo $?)"
 check "no reset time: usable after the probe window" 1 "$(rc account)"
 check "bad kind refused" 2 "$(rc opus)"
+# Codex: not on this Mac counts as out, so a chain goes on to its next model; installed and never used is usable.
+crc() { (export HOME="$T/$1" PATH=/usr/bin:/bin; bash factory/bin/codex-limited.sh >/dev/null 2>&1; echo $?); }
+mkdir -p "$T/without" "$T/with/.codex"
+[ -x /opt/homebrew/bin/codex ] || [ -x /usr/local/bin/codex ] || check "no Codex on this Mac: skipped" 0 "$(crc without)"
+check "Codex there, no record yet: usable" 1 "$(crc with)"
 [ "$fails" = 0 ] && echo PASS || { echo "FAILED: $fails"; exit 1; }

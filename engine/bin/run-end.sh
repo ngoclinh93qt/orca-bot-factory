@@ -50,9 +50,10 @@ esac
 model=- tokens=0
 read -r model tokens < <(python3 -I "$(dirname "$0")/run-usage.py" "$key:$at" ${CLAUDE_PROJECTS:+"$CLAUDE_PROJECTS"} 2>/dev/null || echo "- 0") || true
 log_run run "$key" "$kind" 0 "item=$ref model=$model tokens=$tokens${sig:+ sig=$sig}"
-# given: the model as the station table writes it, such as opus or claude-fable-5-2. Codex runs leave no transcript to compare.
-want="${given#claude-}"; want="${want%%\[*}"
-case "$model" in - | "claude-$want"*) ;; *) [ "$given" = - ] || log_run run "$key" model-mismatch 0 "item=$ref given=$given ran=$model" ;; esac
+# given: the model as the station's chain names it, an alias such as opus or a full id. Only what the name says can be compared, so an
+# alias that names no family (default, best) is not. Codex runs leave no transcript.
+want="${given##*/}"; want="${want%%\[*}"
+case "$model:$want" in -:* | *:- | *:default | *:best | *:opusplan) ;; *) case "$model" in *"$want"*) ;; *) log_run run "$key" model-mismatch 0 "item=$ref given=$given ran=$model" ;; esac ;; esac
 
 if [ "$kind" = infra ]; then
 	n=$(($(cat "$N/$key.infra" 2>/dev/null || echo 0) + 1)); echo "$n" >"$N/$key.infra"

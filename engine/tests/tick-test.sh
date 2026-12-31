@@ -207,6 +207,16 @@ reset; table "$C"; setslot check "2026-11-30 09:45"; FAKE_FABLE=1 tick "2026-11-
 check "Fable out of limit: the chain's own order" "codex" "$(jq -r .model "$N/check.lease")"
 reset; table "${C/,fable:claude-fable-5-2/}"; setslot check "2026-11-30 09:45"; tick "2026-11-30 10:00"
 check "no such model in the chain: unchanged" "codex" "$(jq -r .model "$N/check.lease")"
+# FACTORY_MODELS: the models this owner has.
+got() { reset; table "$C"; setslot check "2026-11-30 09:45"; FACTORY_MODELS="$1" tick "2026-11-30 10:00"; [ ! -f "$N/check.lease" ] || jq -r '"\(.model) \(.spec)"' "$N/check.lease"; }
+check "models: only what I have" "opus opus" "$(got "opus sonnet")"
+check "models: my own id" "codex gpt-mine" "$(got "opus, codex:gpt-mine")"
+check "models: none of the chain's: my first" "sonnet sonnet" "$(got "sonnet")"
+check "models: first=fable, which I have not" "codex gpt-x" "$(got "codex opus")"
+check "models: OMP with any provider" "omp openrouter/x/y" "$(got "omp:openrouter/x/y")"
+check "... runs on OMP" yes "$(has "$(created 1)" "--agent omp --model openrouter/x/y")"
+check "models: nothing usable: said, not dispatched" "none 1" "$(m="$(got "omp")"; echo "${m:-none}") $(got omp >/dev/null; grep -c 'no model left' "$N/error.log")"
+
 # An old run still alive after release does not remove the new run's lease (review #163 item 1).
 reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
 setslot qa "2026-11-30 09:45"; tick "2026-11-30 10:00"; "$bin/lease.sh" start "qa:$(at "2026-11-30 10:00")"

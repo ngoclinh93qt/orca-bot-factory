@@ -125,7 +125,19 @@ Every scheduled job is one row of `factory/stations.tsv`: which bot runs it, on 
 which models, and which script decides whether there is work at all. Change it in the Team panel or in
 `factory/local/stations.tsv`, for example `check` TAB `chain=opus:opus`. The `chain` column lists models
 in order of preference: `codex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2` means GPT through Codex, then Opus
-when Codex is out of limit, then Fable. **Without Codex, remove the `codex:` entries.**
+when Codex is out of limit, then Fable. Without Codex on the Mac, its entries are skipped.
+
+**Say once which models you have**, in `factory/local/config.sh`, best first:
+
+```sh
+FACTORY_MODELS="opus sonnet"              # no Codex, no Fable
+FACTORY_MODELS="opus codex:gpt-6.2-sol"   # and this Codex model wherever a station uses Codex
+```
+
+Every station leaves out the models you did not list; a station left with none runs your first one. The names of the build
+lanes (`opus` for large work, `sonnet` for small) are only names: set any model in their rows. Labels: `opus`, `sonnet`, `haiku`,
+`fable` (Claude Code), `codex`, and `omp`, which takes any `<provider>/<model>` that OMP can reach. Empty means the table as written.
+
 A chain may be a single model. A chain of `script:-` runs no model at all: the tick starts the script
 named in the `task` column (the dev line's `ship` and `digest`). The dev line's defaults: builds on
 Opus (`size:large`, effort medium) and Sonnet; `check` on GPT → Opus → Fable for large PRs (Fable first when the PR has a `risk:*` label) and

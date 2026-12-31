@@ -257,6 +257,8 @@ station() { # one station: precheck → machine slot → create → lease → .s
 	fi
 	local p l m="" agent=claude chosen=""
 	[ -z "$first" ] || chain="$(tr ',' '\n' <<<"$chain" | awk -v f="$first:" 'index($0, f) == 1 { print; next } { rest = rest $0 "\n" } END { printf "%s", rest }' | paste -sd, -)"
+	chain="$(my_models "$chain")"
+	[ -n "$chain" ] || { put "$N/$k.slot" "$s"; alarm "station $k: no model left; give one in FACTORY_MODELS a model id, such as codex:<id>"; return 0; }
 	IFS=, read -r -a parts <<<"$chain"
 	for p in "${parts[@]}"; do
 		l="${p%%:*}" m="${p#*:}"

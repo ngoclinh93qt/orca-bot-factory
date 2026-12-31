@@ -21,7 +21,7 @@ for f in glob.glob(os.path.join(glob.escape(root), "*", "*.jsonl")):
             if not isinstance(e, dict) or e.get("type") != "assistant" or e.get("isSidechain"): continue
             m = e.get("message") or {}
             # One call is written as several lines, one per block, with the same id and usage.
-            if m.get("id") in seen or not str(m.get("model", "")).startswith("claude-"): continue
+            if m.get("id") in seen or str(m.get("model") or "<").startswith("<"): continue # "<synthetic>": no model ran
             seen.add(m.get("id")); models[m["model"]] += 1
             u = m.get("usage") or {}
             tokens += sum(u.get(k) or 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))

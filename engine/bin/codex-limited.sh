@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# exit 0 when Codex is out of limit/credit, exit 1 when usable (prints why to stderr).
+# exit 0 when Codex is out of limit/credit or not on this Mac, exit 1 when usable (prints why to stderr).
 # Reads every rate_limits record in the latest Codex sessions (~/.codex/sessions), the account the bots share.
 # - A reset time in the future: out of limit until then.
 # - Out of credit (no reset time): treated as out of limit for FACTORY_CODEX_PROBE_MIN minutes from that record;
 #   past that time, let Codex try one run (the try writes a new record, so at most one failed run per interval).
 . "$(dirname "$0")/../config.sh" 2>/dev/null || true
+if [ ! -d "$HOME/.codex" ] && ! PATH="$PATH:/opt/homebrew/bin:/usr/local/bin" command -v codex >/dev/null; then echo "codex is not on this Mac" >&2; exit 0; fi
 probe_min="${FACTORY_CODEX_PROBE_MIN:-60}"
 exec python3 -I - "$probe_min" <<'PY'
 import sys, os, json, glob, time, datetime

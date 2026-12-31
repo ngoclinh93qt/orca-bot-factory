@@ -13,6 +13,8 @@ FACTORY_PROTECTED_PATHS="factory/ tools/dev/verify.sh .github/"   # safety: a PR
 FACTORY_LOOP_MAX="${FACTORY_LOOP_MAX:-no-verdict=2 gate-fail=2 restart=2 conflict=2}"   # loops.sh: a task that goes round this often without getting further is parked; leave a kind out, FACTORY_LOOP_MAX="" in local/config.sh = off
 FACTORY_TASK_MAX_RUNS="${FACTORY_TASK_MAX_RUNS:-8}"   # loops.sh: model runs on one task (issue and PR), of any kind, before it is parked; 0 = off
 FACTORY_PR_TOKEN_CAP="${FACTORY_PR_TOKEN_CAP:-0}"     # loops.sh: tokens on one task before it is parked, e.g. 20M (a warning at 75%); Codex runs are not counted; 0 = off
+FACTORY_MODELS="${FACTORY_MODELS:-}"                  # the models you have, best first, e.g. "opus sonnet" or "opus codex:gpt-6.2-sol": every station leaves out the others, and an id here replaces the one in stations.tsv; empty = the chains as written
+FACTORY_SQUEEZE_MODEL="${FACTORY_SQUEEZE_MODEL:-claude-haiku-5-5}"   # squeeze.sh: the Claude model that shortens long output; without it the output is cut to its start and end
 FACTORY_RISK_MODEL="${FACTORY_RISK_MODEL:-fable}"      # the model label that goes first in the check of a risk:* PR (it must be in the check station's chain); "" in local/config.sh = the chain's own order
 FACTORY_REQUIRE_SUMMARY="${FACTORY_REQUIRE_SUMMARY:-1}"   # open-pr.sh refuses a PR without the Builder's summary; 0 = opens it with a line saying there is none
 FACTORY_PROTECT_BRANCH="${FACTORY_PROTECT_BRANCH:-1}"      # safety: setup-github.sh protects FACTORY_BASE on GitHub (a PR with a green gate, no force-push or deletion; protect-branch.sh); only the owner may change it

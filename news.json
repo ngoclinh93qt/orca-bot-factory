@@ -1,5 +1,5 @@
 [
-  { "version": "0.9.0", "summary": "Work that goes round in circles is parked with the reason, every run says which model it really used, and checks start with GPT instead of Fable." },
+  { "version": "0.9.0", "summary": "Work that goes round in circles is parked with the reason, every run says which model it really used, and one setting names the models you have." },
   { "version": "0.8.0", "summary": "Updates keep everything you changed, can be previewed and taken back, and wait for running work to finish." },
   { "version": "0.7.0", "summary": "Builders can finish one milestone before they start the next (off by default)." },
   { "version": "0.6.0", "summary": "One button updates the running factory." },

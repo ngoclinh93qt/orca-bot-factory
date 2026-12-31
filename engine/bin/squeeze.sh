@@ -31,7 +31,7 @@ else
 fi
 if [ -n "$short" ]; then
 	printf '%s\n' "$short"
-	echo "[squeeze: $lines lines shortened by Haiku; full output: $full]"
+	echo "[squeeze: $lines lines shortened by ${FACTORY_SQUEEZE_MODEL:-claude-haiku-5-5}; full output: $full]"
 else
 	head -40 "$full"; echo "[… $((lines > 100 ? lines - 100 : 0)) lines cut; full output: $full …]"; tail -60 "$full"
 fi
