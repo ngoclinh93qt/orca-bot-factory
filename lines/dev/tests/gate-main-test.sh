@@ -64,6 +64,13 @@ out="$(gate "$S/bin/gate.sh")"; check "K3 gate fails on main's newer verify.sh" 
 check "K3 the run log names the error by a mark" 1 "$(tail -1 "$S/runs.jsonl" | grep -cE '"fail:verify".* sig=[0-9a-f]{12} ')"
 has "K3 newer verify.sh ran" "main-verify-v2" "$(cat "$S"/logs/gate-*.log)"
 
+# K3b: the first error stands hundreds of lines above the end of the log: the gate prints it, with its place.
+printf '#!/usr/bin/env bash\necho "src/a.swift:7:1: error: first one"\nseq 1 300 | sed "s/^/noise /"\nexit 1\n' >"$tmp/seed/tools/dev/verify.sh"
+git -C "$tmp/seed" commit -qam v3 && git -C "$tmp/seed" push -q origin HEAD:main
+out="$(gate "$S/bin/gate.sh")"; has "K3b prints the first error" "src/a.swift:7:1: error: first one" "$out"
+check "K3b not the noise before the end" 0 "$(grep -c "noise 290" <<<"$out")"
+out="$(FACTORY_RUN_FILTER=0 gate "$S/bin/gate.sh")"; has "K3b FACTORY_RUN_FILTER=0: the last 40 lines" "noise 290" "$out"
+
 # K4: origin unreadable: the gate stops, it never falls back to the branch's copies.
 git -C "$R" remote set-url origin "$tmp/missing.git"
 out="$(gate "$S/bin/gate.sh")"; check "K4 stops" 1 "$?"; check "K4 posted nothing" "" "$(last_state)"

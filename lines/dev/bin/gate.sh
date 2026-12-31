@@ -28,6 +28,9 @@ keep_fail_log() {
 }
 # The same failure gives the same mark on every commit (loops.sh counts it): its error lines without numbers, hashes and times.
 fail_sig() { { LC_ALL=C grep -aiE 'error|fail|panic|RuleID:|File:' "$log" || true; } | LC_ALL=C sed -E 's/[0-9a-fA-F]{7,}//g; s/[0-9]+//g' | LC_ALL=C sort -u | shasum | cut -c1-12; }
+# What a failed gate prints: the errors, with their file:line, wherever they stand in the log (logfilter.py; the first one is often
+# hundreds of lines above the end). When no pattern finds one, or with FACTORY_RUN_FILTER=0: the last 40 lines.
+show_fail() { [ "${FACTORY_RUN_FILTER:-1}" != 0 ] && python3 -I "$(dirname "$0")/logfilter.py" "$log" || tail -40 "$log"; }
 # Scan for secrets BEFORE the first push: no Git object leaves the machine while in doubt. A scanner error also stops.
 # Only masked facts are written (rule name, file, commit); never the matching line itself.
 # The built-in patterns below always run; gitleaks runs first when installed (its default rules miss the project's key file, #272).
@@ -119,5 +122,5 @@ verify_ref="${FACTORY_LEDGER_SHA:-origin/$FACTORY_BASE}"
 if [ -z "$fail" ]; then
 	post success "verify.sh green (3 E2E) · log $(basename "$log")"; log_run gate "$sha" pass 0 "scanner=$scanner"; echo "GATE=pass LOG=$log"
 else
-	kept="$(keep_fail_log)"; post failure "failed: $fail · log $(basename "$kept")"; log_run gate "$sha" "fail:$fail" 0 "scanner=$scanner sig=$(fail_sig) $kept"; echo "GATE=fail:$fail LOG=$kept"; tail -40 "$log"; exit 1
+	kept="$(keep_fail_log)"; post failure "failed: $fail · log $(basename "$kept")"; log_run gate "$sha" "fail:$fail" 0 "scanner=$scanner sig=$(fail_sig) $kept"; echo "GATE=fail:$fail LOG=$kept"; show_fail; exit 1
 fi

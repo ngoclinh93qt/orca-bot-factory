@@ -15,7 +15,7 @@
 set -euo pipefail
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 die() { echo "factory: ledger: $*" >&2; [ "${0##*/}" != still-mine.sh ] || exit 2; exit 1; }
-SCRIPTS="verdict.sh stage.sh label.sh ship.sh claim.sh lease.sh bot-cleanup.sh real-use-ready.sh menu.sh still-mine.sh mouse.sh artifact.sh squeeze.sh"
+SCRIPTS="verdict.sh stage.sh label.sh ship.sh claim.sh lease.sh bot-cleanup.sh real-use-ready.sh menu.sh still-mine.sh mouse.sh artifact.sh squeeze.sh run.sh find.sh issue.sh recheck.sh"
 base="${FACTORY_BASE:-main}"
 common="$(git -C "$(dirname "$0")" rev-parse --path-format=absolute --git-common-dir)" || die "not inside a git repository: $0"
 bin="$common/factory/bin"
