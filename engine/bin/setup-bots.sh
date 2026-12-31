@@ -21,8 +21,8 @@ rm_auto() { # full name
 	"$ORCA" automations remove --id "$id" --json >/dev/null && echo "removed $1"
 }
 # The two alarm runs below: a cheap model, or what FACTORY_MODELS leaves of it.
-am="$(my_models sonnet:sonnet)"; [ -n "$am" ] || die "give one model in FACTORY_MODELS a model id, such as codex:<id>"
-aa=claude; case "$am" in codex:* | omp:*) aa="${am%%:*}" ;; esac; am="${am#*:}"
+am="$(my_models sonnet:sonnet)"; [ -n "$am" ] || die "give one model in FACTORY_MODELS a model id, such as opencode:<provider>/<model>"
+aa="$(agent_of "${am%%:*}")" am="${am#*:}"
 mk() { # bot name agent model effort trigger grace precheck section task
 	local bot="$1" name="$P · $2" agent="$3" model="$4" eff="$5" trig="$6" g="$7" pre="$8" sec="$9" task="${10:-}" pc=() w=""
 	local prompt="Project: $P ($M, GitHub $FACTORY_REPO). Station: $sec. Follow $M/factory/RUN.md.${task:+ Task for this run: $task.}"
@@ -97,8 +97,7 @@ while IFS=$'\t' read -r key bot name chain eff cron grace pre sec task; do
 	[ "$task" = - ] && task=""
 	i=0
 	for p in "${parts[@]}"; do
-		l="${p%%:*}" m="${p#*:}" a=claude n="$name" c="$pre"
-		case "$l" in codex | omp) a="$l" ;; esac
+		l="${p%%:*}" m="${p#*:}" a="$(agent_of "${p%%:*}")" n="$name" c="$pre"
 		[ "$i" = 0 ] || n="$name$(suffix "$l")"
 		[ "${#parts[@]}" = 1 ] || c="$B/lane.sh $labels $l${pre:+ $pre}"
 		mk "$bot" "$n" "$a" "$m" "$eff" "$cron" "$grace" "$c" "$sec" "$task"

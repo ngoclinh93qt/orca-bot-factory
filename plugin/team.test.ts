@@ -1,6 +1,9 @@
 // The Team view's table model: parsing, the checks on a row, an edit of one station, the diff and the cron words.
 import { assert, test } from 'orca/testing'
-import { boardProblems, columnOf, configValues, cronWords, DEFAULT_COLUMNS, editStation, hashText, lineDiff, parseChain, parseStations, rowProblems, slug, stageOf, textDiff, writeTable } from './team'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import { SRC } from './fixture'
+import { AGENT_LABELS, boardProblems, columnOf, configValues, cronWords, DEFAULT_COLUMNS, editStation, hashText, lineDiff, parseChain, parseStations, rowProblems, slug, stageOf, textDiff, writeTable } from './team'
 
 const T = [
   '# comment\tstays',
@@ -44,7 +47,13 @@ test('checks the bot, the model chain and the effort of a row', () => {
   assert.deepEqual(rowProblems(row('opus:opus', 'high', 'big head'), team), [])
   assert.equal(parseChain('opus:opus, sonnet:sonnet'), null)
   assert.deepEqual(rowProblems(row('opus:opus,omp:anthropic/claude-opus-5-5'), team), [])
+  assert.deepEqual(rowProblems(row('opencode:openrouter/x/y,pi:openai/z'), team), [])
   assert.deepEqual(parseChain('omp:anthropic/claude-opus-5-5'), [{ label: 'omp', model: 'anthropic/claude-opus-5-5' }])
+})
+
+test('the panel and the scheduler know the same agents', () => {
+  const sh = /^AGENTS=" (.*) "$/m.exec(fs.readFileSync(path.join(SRC, 'engine', 'bin', 'lib.sh'), 'utf8'))
+  assert.deepEqual(sh?.[1].split(' '), [...AGENT_LABELS])
 })
 
 test('edits one station and keeps every other byte', () => {

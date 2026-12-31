@@ -2,9 +2,11 @@
 // one station's schedule, model chain, effort or precheck, and the line diff shown before saving. Pure functions:
 // core.ts reads and writes the file.
 
-/** Model labels the scheduler knows (tick.sh): `codex` runs on Codex, `omp` on OMP (an Anthropic API key, e.g.
- *  `omp:anthropic/claude-opus-5-5`), every other label on Claude Code. */
-export const MODEL_LABELS = ['opus', 'sonnet', 'haiku', 'fable', 'codex', 'omp'] as const
+/** Labels that name the agent a model runs on (AGENTS in engine/bin/lib.sh, the same list): the agents an Orca bot can run on besides
+ *  Claude Code, e.g. `opencode:<provider>/<model>`. */
+export const AGENT_LABELS = ['codex', 'omp', 'opencode', 'pi', 'antigravity', 'grok', 'cursor', 'hermes', 'copilot', 'opencode2', 'kimi', 'kiro', 'aug', 'goose', 'kilo', 'mimo-code', 'gemini', 'droid', 'qwen-code', 'cline', 'devin', 'codebuddy', 'dsh', 'qoder-cn'] as const
+/** Model labels the scheduler knows: the Claude Code ones, then the other agents. */
+export const MODEL_LABELS = ['opus', 'sonnet', 'haiku', 'fable', ...AGENT_LABELS] as const
 /** Efforts `orca automations create --effort` takes; `-` for a script station. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 /** Where a station works, left to right, then the scheduled jobs beside the line. */

@@ -47,15 +47,19 @@ access_line() { # error-output exit-code: the one line kept from a failed git/gh
 	echo "${line:-no message}"
 }
 
+# The agent a chain label runs on: the agents an Orca bot can run on besides Claude Code (1.4.315), under their own name; every other label
+# (opus, sonnet, haiku, fable, or a name of your own) is Claude Code. The Team panel has the same list (plugin/team.ts).
+AGENTS=" codex omp opencode pi antigravity grok cursor hermes copilot opencode2 kimi kiro aug goose kilo mimo-code gemini droid qwen-code cline devin codebuddy dsh qoder-cn "
+agent_of() { case "$AGENTS" in *" $1 "*) echo "$1" ;; *) echo claude ;; esac; }
 # A model chain as this owner can run it (config.sh FACTORY_MODELS, "<label>[:<model id>] ..."): labels not listed are left out, a listed
-# id replaces the chain's own. When nothing is left: the first listed model that has an id (a Claude label is its own id). Prints
+# id replaces the chain's own. When nothing is left: the first listed model that has an id (a Claude label is its own). Prints
 # nothing when there is none.
 my_models() { # chain
 	if [ -z "${FACTORY_MODELS//[ ,]/}" ] || [ "$1" = script:- ]; then echo "$1"; return 0; fi
-	awk -v c="$1" -v m="$FACTORY_MODELS" 'BEGIN {
+	awk -v c="$1" -v m="$FACTORY_MODELS" -v agents="$AGENTS" 'BEGIN {
 		gsub(/^[ ,]+|[ ,]+$/, "", m); n = split(m, a, /[ ,]+/)
 		for (i = 1; i <= n; i++) { p = index(a[i], ":"); l = p ? substr(a[i], 1, p - 1) : a[i]; id[l] = p ? substr(a[i], p + 1) : ""
-			if (first == "" && (p || (l != "codex" && l != "omp"))) first = l ":" (p ? id[l] : l) }
+			if (first == "" && (p || !index(agents, " " l " "))) first = l ":" (p ? id[l] : l) }
 		k = split(c, b, ",")
 		for (i = 1; i <= k; i++) { p = index(b[i], ":"); l = substr(b[i], 1, p - 1)
 			if (l in id) out = out (out == "" ? "" : ",") l ":" (id[l] != "" ? id[l] : substr(b[i], p + 1)) }

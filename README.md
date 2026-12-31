@@ -128,7 +128,8 @@ Everything on the board can be changed, then saved at once:
   every field of its row: name, key, bot, schedule, model chain, effort, precheck, PLAYBOOK section, task, grace, or
   turn it into a script station.
 - **Agents**: each model in a station's chain says which agent runs it: **Claude Code** (the Claude account, stops at
-  its 5-hour/weekly limit), **OMP** (Claude on your Anthropic API key, billed per token and never limited) or **Codex**.
+  its 5-hour/weekly limit), **OMP** (Claude on your Anthropic API key, billed per token and never limited), **Codex**, **OpenCode** or **Pi**
+  (any `<provider>/<model>` they are signed in to).
   **Default agent** picks which one runs first (Claude Code is recommended and shown as chosen until the stations have
   one default; a choice of yours is shown as it is, and an update of the factory keeps it), for one station (its drawer), one bot (the bot's drawer: all its
   stations) or every bot (above the board). Between Claude Code and OMP the model keeps its tier (`opus:opus` ⇄

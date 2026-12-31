@@ -215,6 +215,12 @@ check "models: none of the chain's: my first" "sonnet sonnet" "$(got "sonnet")"
 check "models: first=fable, which I have not" "codex gpt-x" "$(got "codex opus")"
 check "models: OMP with any provider" "omp openrouter/x/y" "$(got "omp:openrouter/x/y")"
 check "... runs on OMP" yes "$(has "$(created 1)" "--agent omp --model openrouter/x/y")"
+check "agents: OpenCode" "opencode openrouter/x/y" "$(got "opencode:openrouter/x/y")"
+check "... runs on OpenCode" yes "$(has "$(created 1)" "--agent opencode --model openrouter/x/y")"
+check "agents: Pi" "pi openai/z" "$(got "pi:openai/z")"
+reset; table "b|Dinesh|B|opus:opus,opencode:a/b|medium|*/10 * * * *|10|pre-yes.sh|builder-opus|-"; FAKE_CLAUDE=1 FAKE_CODEX=1 FAKE_FABLE=1 tick "2026-11-30 10:01"
+check "agents: OpenCode as the fallback runs when Claude is out" yes "$(has "$(created 1)" "--agent opencode --model a/b")"
+check "agents: a label of your own stays on Claude" yes "$(got "best" >/dev/null; has "$(created 1)" "--agent claude --model best")"
 check "models: nothing usable: said, not dispatched" "none 1" "$(m="$(got "omp")"; echo "${m:-none}") $(got omp >/dev/null; grep -c 'no model left' "$N/error.log")"
 
 # An old run still alive after release does not remove the new run's lease (review #163 item 1).

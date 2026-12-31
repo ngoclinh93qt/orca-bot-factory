@@ -136,7 +136,10 @@ FACTORY_MODELS="opus codex:gpt-6.2-sol"   # and this Codex model wherever a stat
 
 Every station leaves out the models you did not list; a station left with none runs your first one. The names of the build
 lanes (`opus` for large work, `sonnet` for small) are only names: set any model in their rows. Labels: `opus`, `sonnet`, `haiku`,
-`fable` (Claude Code), `codex`, and `omp`, which takes any `<provider>/<model>` that OMP can reach. Empty means the table as written.
+`fable` (Claude Code), `codex`, and `omp`, `opencode` or `pi` with a `<provider>/<model>` they are signed in to, for example
+`FACTORY_MODELS="opencode:openrouter/<vendor>/<model>"` to run every station on OpenCode. Any other agent an Orca bot can run on works
+under its Orca id (`AGENTS` in `factory/bin/lib.sh`). Only the limits of Claude and Codex can be read, so put another agent last in a
+chain, and the run log has token counts for Claude Code runs only. Empty means the table as written.
 
 A chain may be a single model. A chain of `script:-` runs no model at all: the tick starts the script
 named in the `task` column (the dev line's `ship` and `digest`). The dev line's defaults: builds on

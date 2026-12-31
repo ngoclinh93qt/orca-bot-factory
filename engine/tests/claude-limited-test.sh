@@ -31,6 +31,13 @@ rm -rf "$T/p/s"; rec a seven_day null "You've hit your weekly limit"
 check "no reset time: out for the probe window" 0 "$(LIMIT_NOW=$((now - 1800)) CLAUDE_PROJECTS="$T/p" factory/bin/claude-limited.sh 2>/dev/null; echo $?)"
 check "no reset time: usable after the probe window" 1 "$(rc account)"
 check "bad kind refused" 2 "$(rc opus)"
+# lane.sh: another agent has no limit to read, a Claude model stops at the account's.
+mkdir -p "$T/lane"; cp factory/bin/lane.sh factory/bin/lib.sh "$T/lane"; printf '#!/bin/sh\nexit 0\n' >"$T/lane/claude-limited.sh"; chmod +x "$T/lane/claude-limited.sh"
+lane() { "$T/lane/lane.sh" "$@" >/dev/null 2>&1 && echo runs || echo skips; }
+check "lane: Claude out: OpenCode's turn" runs "$(lane opus,opencode opencode)"
+check "lane: Claude out: not opus" skips "$(lane opus,opencode opus)"
+check "lane: OpenCode first: not opus" skips "$(lane opencode,opus opus)"
+
 # Codex: not on this Mac counts as out, so a chain goes on to its next model; installed and never used is usable.
 crc() { (export HOME="$T/$1" PATH=/usr/bin:/bin; bash factory/bin/codex-limited.sh >/dev/null 2>&1; echo $?); }
 mkdir -p "$T/without" "$T/with/.codex"
