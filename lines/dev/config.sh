@@ -10,6 +10,11 @@ FACTORY_STATUS_CONTEXT="factory/checks"
 FACTORY_PROJECT_TITLE="Puff · Product Factory"
 FACTORY_MAX_ROUNDS=2          # safety: only the owner may raise it
 FACTORY_PROTECTED_PATHS="factory/ tools/dev/verify.sh .github/"   # safety: a PR touching one never reaches approved by bots alone (verdict.sh parks it for the owner); only the owner may change it
+FACTORY_LOOP_MAX="${FACTORY_LOOP_MAX:-no-verdict=2 gate-fail=2 restart=2 conflict=2}"   # loops.sh: a task that goes round this often without getting further is parked; leave a kind out, FACTORY_LOOP_MAX="" in local/config.sh = off
+FACTORY_TASK_MAX_RUNS="${FACTORY_TASK_MAX_RUNS:-8}"   # loops.sh: model runs on one task (issue and PR), of any kind, before it is parked; 0 = off
+FACTORY_PR_TOKEN_CAP="${FACTORY_PR_TOKEN_CAP:-0}"     # loops.sh: tokens on one task before it is parked, e.g. 20M (a warning at 75%); Codex runs are not counted; 0 = off
+FACTORY_RISK_MODEL="${FACTORY_RISK_MODEL:-fable}"      # the model label that goes first in the check of a risk:* PR (it must be in the check station's chain); "" in local/config.sh = the chain's own order
+FACTORY_REQUIRE_SUMMARY="${FACTORY_REQUIRE_SUMMARY:-1}"   # open-pr.sh refuses a PR without the Builder's summary; 0 = opens it with a line saying there is none
 FACTORY_PROTECT_BRANCH="${FACTORY_PROTECT_BRANCH:-1}"      # safety: setup-github.sh protects FACTORY_BASE on GitHub (a PR with a green gate, no force-push or deletion; protect-branch.sh); only the owner may change it
 FACTORY_PROTECT_ADMINS="${FACTORY_PROTECT_ADMINS:-0}"      # 0: admins (the owner, and so the bots on the owner's gh account) may push straight to main; 1 binds them too
 FACTORY_WIP_OPUS=2
@@ -59,6 +64,7 @@ FACTORY_LEASE_TTL="builder-*=240 checker=120 reviewer=120 qa=120"   # section gl
 FACTORY_BUDGET="${FACTORY_BUDGET:-}"                 # weekly token budget (budget.sh, #3): "all=<tokens> <section glob>=<tokens>", e.g. "all=1.5B builder-*=600M"; a station over it skips its slot (skip-budget); empty = off
 FACTORY_BUDGET_MAX_AGE_H="${FACTORY_BUDGET_MAX_AGE_H:-24}"   # budget.sh: Bot Metrics' summary.json older than this is not trusted (the station runs as before)
 FACTORY_HANDOFF_IDLE_MIN="${FACTORY_HANDOFF_IDLE_MIN:-0}"   # handoff.sh (#5): a run that resumes after a pause this long (minutes; the prompt cache lives 5, or 60 with the long cache) stops and leaves a note for a fresh run; 0 = off
+FACTORY_INFRA_MAX="${FACTORY_INFRA_MAX:-3}"          # run-end.sh: runs in a row that failed on the machine (guest, network, sign-in) before the station stops and the Medic is called; 0 = never wait or stop
 FACTORY_SHARED_TARGET="target"                      # the worktree build folder shared through the build pool (build-slot.sh; Rust: target); empty = none
 FACTORY_CHAT_LANGUAGE="Vietnamese"                  # the language of the end-of-run summary sent to the owner's chat
 

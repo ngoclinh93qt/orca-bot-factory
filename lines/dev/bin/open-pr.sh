@@ -21,7 +21,12 @@ if [ ! -f "$summary" ]; then
 			| awk '/^---$/ { cut = NR } { l[NR] = $0 } END { for (i = 1; i <= NR; i++) { if (cut && i >= cut && l[cut + 1] ~ /^Builder·/) break; print l[i] } }' \
 			| grep -viE '^ *(close[sd]?|fix(e[sd])?|resolve[sd]?) #[0-9]+ *$' | sed -e '/./,$!d' >"$summary" || true
 	fi
-	[ -s "$summary" ] || echo "(the Builder wrote no summary)" >"$summary"
+	grep -q '[^[:space:]]' "$summary" 2>/dev/null || rm -f "$summary"
+fi
+# An unfinished handoff stops here, before anything is written on GitHub: the checker and the owner would have to guess what changed.
+if ! grep -q '[^[:space:]]' "$summary" 2>/dev/null || grep -qxF '(the Builder wrote no summary)' "$summary"; then
+	[ "${FACTORY_REQUIRE_SUMMARY:-1}" = 0 ] || die "PR not opened. Missing: the summary in $summary (what changed, how to try it, risks). Write it, then run open-pr.sh $issue again; the gate stays valid."
+	echo "(the Builder wrote no summary)" >"$summary"
 fi
 body="$(printf 'Closes #%s\n\n%s\n\n---\nBuilder·%s · gate `%s` green on %s\n' "$issue" "$(cat "$summary")" "$lane" "$FACTORY_STATUS_CONTEXT" "${sha:0:12}")"
 if [ -z "$pr" ]; then
@@ -33,6 +38,8 @@ else
 fi
 size="$(size_of issue "$issue")"
 [ -n "$size" ] && label_add "$pr" "size:$size" || true
+# The issue's risk:* labels go with the PR: next-pr.sh gives those to FACTORY_RISK_MODEL first.
+for r in $(gh issue view "$issue" -R "$FACTORY_REPO" --json labels --jq '.labels[].name | select(startswith("risk:"))'); do label_add "$pr" "$r" || true; done
 # A hotfix design releases as a patch as soon as its PR merges (has-release.sh looks for merged PRs labelled hotfix).
 if gh issue view "$issue" -R "$FACTORY_REPO" --json labels --jq '.labels[].name' | grep -qx hotfix; then label_add "$pr" hotfix; fi
 next=check; [ "$size" != chore ] || next=approved

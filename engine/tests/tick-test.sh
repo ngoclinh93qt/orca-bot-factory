@@ -186,6 +186,27 @@ check "#243 lease.sh start logs the dispatch-to-start gap" yes "$(jq -r 'select(
 "$bin/lease.sh" done "$tok"; check "lease.sh done" no "$([ -f "$N/qa.lease" ] && echo yes || echo no)"
 "$bin/lease.sh" done "khong-co:1"; check "lease.sh done without a lease: exits 0" 0 "$?"
 "$bin/lease.sh" done qa 2>/dev/null; check "lease.sh missing <at>: refused" 1 "$?"
+# Every run ends with a line in the log, once: written by the tick for a run that died, and not again for one that wrote it itself.
+Q='qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-'
+died() { reset; table "$Q"; setslot qa "2026-11-30 09:45"; lease qa "2026-11-30 09:59" codex "$1"; echo '{"result":{"automations":[]}}' >"$T/list.json"; }
+ends() { jq -s '[.[]|select(.station=="run")]|length' "$runs"; }
+died ""; tick "2026-11-30 10:03"; check "a run that died: its last line written by the tick" "1 infra" "$(ends) $(jq -r 'select(.station=="run").result' "$runs")"
+died x; jq -c '.closed=true' "$N/qa.lease" >"$T/x" && mv "$T/x" "$N/qa.lease"; tick "2026-11-30 10:03"; check "a run that wrote it: not again" "0 1" "$(ends) $(creates)"
+# Machine trouble: the station waits until its hold ends; the Medic never waits.
+died ""; echo 1 >"$N/qa.infra"; tick "2026-11-30 10:03"; check "second machine failure in a row: waits" "0 0" "$(creates) $(runs_n skip-grace)"
+echo '{"result":{"automations":[]}}' >"$T/list.json"; tick "2026-11-30 10:32"; check "still waiting at minute 29" 0 "$(creates)"
+tick "2026-11-30 10:34"; check "goes on after 30 minutes" 1 "$(creates)"
+reset; table "medic|Laurie|Medic|sonnet:sonnet|medium|*/15 * * * *|10|pre-yes.sh|medic|-"; setslot medic "2026-11-30 09:45"; at "2026-11-30 12:00" >"$N/medic.hold"
+tick "2026-11-30 10:03"; check "the Medic does not wait" 1 "$(creates)"
+# The precheck names the PR and the model that goes first: both used, and the PR kept in the lease.
+printf '#!/bin/sh\necho 7\necho first=fable\n' >"$bin/pre-pr.sh"; chmod +x "$bin/pre-pr.sh"
+C='check|Gilfoyle|Check|codex:gpt-x,opus:opus,fable:claude-fable-5-2|high|*/15 * * * *|10|pre-pr.sh|checker|-'
+reset; table "$C"; setslot check "2026-11-30 09:45"; tick "2026-11-30 10:00"
+check "first=fable: Fable, and the PR in the lease" "fable claude-fable-5-2 pr#7" "$(jq -r '"\(.model) \(.spec) \(.ref)"' "$N/check.lease")"
+reset; table "$C"; setslot check "2026-11-30 09:45"; FAKE_FABLE=1 tick "2026-11-30 10:00"
+check "Fable out of limit: the chain's own order" "codex" "$(jq -r .model "$N/check.lease")"
+reset; table "${C/,fable:claude-fable-5-2/}"; setslot check "2026-11-30 09:45"; tick "2026-11-30 10:00"
+check "no such model in the chain: unchanged" "codex" "$(jq -r .model "$N/check.lease")"
 # An old run still alive after release does not remove the new run's lease (review #163 item 1).
 reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
 setslot qa "2026-11-30 09:45"; tick "2026-11-30 10:00"; "$bin/lease.sh" start "qa:$(at "2026-11-30 10:00")"

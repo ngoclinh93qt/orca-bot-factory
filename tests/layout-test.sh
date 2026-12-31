@@ -9,7 +9,7 @@ one() { # version
 	before="$(settings "$f")" t="$(table "$f")"
 	out="$("$here/install.sh" "$d")"; check "$v untouched: exit" 0 "$?"
 	check "$v untouched: settings" "" "$(comm -23 <(sort <<<"$before") <(settings "$f" | sort))"
-	check "$v untouched: stations" "" "$(comm -23 <(sort <<<"$t") <(table "$f" | sort))"
+	check "$v untouched: stations" "" "$(comm -23 <(since <<<"$t" | sort) <(table "$f" | sort))"
 	check "$v untouched: only this repository's own values in local/" "FACTORY_BASE FACTORY_MAIN_CHECKOUT FACTORY_OWNER FACTORY_REPO" "$(sed -n 's/^\(FACTORY_[A-Z_]*\)=.*/\1/p' "$f/local/config.sh" | sort | xargs)"
 	check "$v untouched: nothing else in local/" "README.md config.sh" "$(ls "$f/local" | xargs)"
 	check "$v untouched: config.sh is the default" "" "$(diff "$here/lines/dev/config.sh" "$f/config.sh")"
@@ -19,7 +19,7 @@ one() { # version
 	out="$("$here/install.sh" "$d")"; check "$v edited: exit" 0 "$?"
 	check "$v edited: every setting as before" "" "$(comm -23 <(sort <<<"$before") <(settings "$f" | sort))"
 	check "$v edited: a removed setting stays removed" "" "$(settings "$f" | grep NEAR_DUE)"
-	check "$v edited: every station as before" "" "$(comm -23 <(sort <<<"$t") <(table "$f" | sort))"
+	check "$v edited: every station as before" "" "$(comm -23 <(since <<<"$t" | sort) <(table "$f" | sort))"
 	check "$v edited: a removed station stays off" "" "$(table "$f" | grep '^liaison	')"
 	check "$v edited: stations.tsv is the default" "" "$(diff "$here/lines/dev/stations.tsv" "$f/stations.tsv")"
 	check "$v edited: only the changed cells" "check digest liaison nightly" "$(grep -v '^#' "$f/local/stations.tsv" | cut -f1 | sort | xargs)"
@@ -73,7 +73,7 @@ check "an old tick.sh kept: the table it reads is mine" "$t" "$(cat "$f/stations
 has "...and it says why" "because the bin/tick.sh you keep reads one table" "$out"
 push_all "$d" x; "$here/install.sh" "$d" >/dev/null; check "...a second run changes nothing" "" "$(git -C "$d" status --porcelain)"
 rm -r "$f/local/kept/bin"; "$here/install.sh" "$d" >/dev/null
-check "...without it: separated, the same stations" "$(grep -v '^#' <<<"$t" | sort)" "$(table "$f" | sort)"
+check "...without it: separated, the same stations" "$(grep -v '^#' <<<"$t" | since | sort)" "$(table "$f" | sort)"
 check "...and only the change is mine" "check	effort=medium" "$(grep -v '^#' "$f/local/stations.tsv")"
 echo '# mine' >>"$f/bin/brief.sh"; sed -i '' 's/local\.py/lcl.py/g' "$f/bin/brief.sh"; echo 'Another rule.' >>"$f/PLAYBOOK.md"; "$here/install.sh" "$d" >/dev/null
 has "an old brief.sh kept: the playbook it reads has my text" "Another rule." "$(cat "$f/PLAYBOOK.md")"

@@ -59,7 +59,7 @@ The defaults are the rows of `factory/stations.tsv`. Its columns are separated b
   stations from running at once (the dev line's `check` and `check-small` share one QA guest).
 - `chain` `script:-` runs no model: the tick starts the `factory/bin` script named in `task` (dev: `ship`, `digest`).
 - Dev line models: builds on Opus (`size:large`, effort medium) and Sonnet (`size:chore|small`); `check` on
-  `fable:claude-fable-5-2,codex:gpt-6.3-astra,opus:opus`, `check-small` on `sonnet:sonnet,opus:opus`.
+  `codex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2`, `check-small` on `sonnet:sonnet,opus:opus`.
 - `section` picks the role notes and the `brief.tsv` row.
 
 Commit the change, then rerun `factory/bin/setup-bots.sh`. A new section also needs a row in

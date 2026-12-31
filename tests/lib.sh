@@ -45,6 +45,8 @@ push_all() { git -C "$1" add -A && git -C "$1" commit -q --allow-empty -m "$2" &
 settings() { # factory dir → every FACTORY_ setting as a script sees it
 	env -i HOME="$HOME" PATH="$PATH" /bin/bash -c '. "$1/config.sh"; for v in $(compgen -v); do case "$v" in FACTORY_*) printf "%s=%s\n" "$v" "${!v}";; esac; done' _ "$1"
 }
+# An old table as it runs after an update: the same rows, but for the cells whose default changed since (0.9.0: check's model order).
+since() { sed $'/^check\t/s/\tfable:claude-fable-5-2,codex:gpt-6.3-astra,opus:opus\t/\tcodex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2\t/'; }
 table() { grep -v '^#' <(if [ -f "$1/bin/local.py" ]; then python3 -I "$1/bin/local.py" stations; else cat "$1/stations.tsv"; fi) | grep .; }
 edit_a_lot() { # repo: the edits an owner makes after a while, in the default files, as every version before 0.8.0 asked them to
 	local f="$1/factory"

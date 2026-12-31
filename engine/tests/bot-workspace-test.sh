@@ -30,6 +30,12 @@ out="$("$bin/bot-workspace.sh" review 2>/dev/null)"; rc=$?
 check "K3 exit 0" 0 "$rc"; check "K3 has a worktree" yes "$([ -d "$out" ] && echo yes || echo no)"
 check "K3 writes no log line" "$before" "$(nruns)"
 
+# The lease gets the worktree's name, so run-end.sh finds the run's lines; another run's lease is not touched.
+mkdir -p "$tmp/repo/.git/factory/nhip"; lf="$tmp/repo/.git/factory/nhip/review.lease"; keep="$(cat "$runs" 2>/dev/null)"
+echo '{"at":1700000000}' >"$lf"; w="$("$bin/bot-workspace.sh" review review:1700000000 2>/dev/null)"; check "lease: the worktree's name" "$(basename "$w")" "$(jq -r .ws "$lf")"
+echo '{"at":1700000999}' >"$lf"; "$bin/bot-workspace.sh" review review:1700000000 >/dev/null 2>&1; check "another run's lease: untouched" null "$(jq -r .ws "$lf")"
+rm -f "$lf"; if [ -n "$keep" ]; then echo "$keep" >"$runs"; else rm -f "$runs"; fi
+
 # K1: gh lost its sign-in → non-zero exit, exactly one blocked:auth line, no worktree, no token leaked.
 wt="$(nwt)"; : >"$runs"
 err="$(GH_FAIL=1 "$bin/bot-workspace.sh" review 2>&1 >/dev/null)"; rc=$?

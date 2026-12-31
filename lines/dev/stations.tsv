@@ -7,7 +7,7 @@
 # grace (minutes): 10 for intraday schedules (a missed slot is dropped), 720 for daily/weekly ones (run once when the machine wakes).
 # precheck: a command in factory/bin; exit 0 means there is work.
 # chain script:- (token diet, 2026-12-14): no model; the task column is a factory/bin script the tick starts in the background.
-# Model by task (2026-12-14): check splits by PR size (size:small → Sonnet, everything else → Fable); Opus builds run at medium effort.
+# Model by task (2026-12-14): check splits by PR size (size:small → Sonnet, everything else → GPT, or Fable first for risk:*); Opus builds run at medium effort.
 # Pipeline rhythm (lean flow, 2026-12-07): build lanes, check and ship every 5 minutes, day and night; at most FACTORY_WIP_PRS PRs in flight. Review, QA, QA batch, release and improve were removed (one check per PR; release per milestone, Task 4).
 # One lane per station: a lease stops a second run while one is running; with no work the precheck skips the slot and no model runs.
 #key	bot	name	chain	effort	cron	grace	precheck	section	task
@@ -16,7 +16,7 @@ build-opus-2	Dinesh	Build (Opus, lane 2)	opus:opus	medium	*/5 * * * *	10	has-wor
 build-sonnet	Dinesh	Build (Sonnet)	sonnet:sonnet	medium	*/5 * * * *	10	has-work.sh sonnet	builder-sonnet	-
 build-sonnet-2	Dinesh	Build (Sonnet, lane 2)	sonnet:sonnet	medium	*/5 * * * *	10	has-work.sh sonnet	builder-sonnet	-
 build-sonnet-3	Dinesh	Build (Sonnet, lane 3)	sonnet:sonnet	medium	*/5 * * * *	10	has-work.sh sonnet	builder-sonnet	-
-check	Gilfoyle	Check (large)	fable:claude-fable-5-2,codex:gpt-6.3-astra,opus:opus	high	*/5 * * * *	10	solo.sh check-small next-pr.sh check large	checker	-
+check	Gilfoyle	Check (large)	codex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2	high	*/5 * * * *	10	solo.sh check-small next-pr.sh check large	checker	-
 check-small	Gilfoyle	Check (small)	sonnet:sonnet,opus:opus	medium	*/5 * * * *	10	solo.sh check next-pr.sh check small	checker	-
 ship	Laurie	Ship	script:-	-	*/5 * * * *	10	next-pr.sh approved	shipper	ship.sh
 release	Laurie	Release to itch	sonnet:sonnet	low	*/5 * * * *	10	has-release.sh	shipper	the itch release: follow the PLAYBOOK section "Shipper" (Release to itch)

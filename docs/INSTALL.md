@@ -117,18 +117,18 @@ so you create them once.
    plugins off (list yours), denies the subagents, tools and MCP servers a station never needs (keep
    `Explore`, which RUN.md uses), excludes your personal `CLAUDE.md` (put its real path), turns off auto
    memory and Claude in Chrome, sends subagents to Haiku, caps tool output, and compacts long sessions
-   at 120k tokens. The plugin and MCP names in it are examples.
+   at about 167k tokens (the 200k setting minus the 33k Claude Code keeps free). The plugin and MCP names in it are examples.
 
 ## 5. Choose the models
 
 Every scheduled job is one row of `factory/stations.tsv`: which bot runs it, on which schedule, with
 which models, and which script decides whether there is work at all. Change it in the Team panel or in
 `factory/local/stations.tsv`, for example `check` TAB `chain=opus:opus`. The `chain` column lists models
-in order of preference: `fable:claude-fable-5-2,codex:gpt-6.3-astra,opus:opus` means Fable, then GPT
-through Codex when Fable is out of limit, then Opus. **Without Codex, remove the `codex:` entries.**
+in order of preference: `codex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2` means GPT through Codex, then Opus
+when Codex is out of limit, then Fable. **Without Codex, remove the `codex:` entries.**
 A chain may be a single model. A chain of `script:-` runs no model at all: the tick starts the script
 named in the `task` column (the dev line's `ship` and `digest`). The dev line's defaults: builds on
-Opus (`size:large`, effort medium) and Sonnet; `check` on Fable → GPT → Opus for large PRs and
+Opus (`size:large`, effort medium) and Sonnet; `check` on GPT → Opus → Fable for large PRs (Fable first when the PR has a `risk:*` label) and
 `check-small` on Sonnet → Opus for small ones; `factory/bin/squeeze.sh` lets Haiku shorten long logs.
 
 ### Optional: an Anthropic API key through OMP

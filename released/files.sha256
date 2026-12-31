@@ -1,6 +1,7 @@
 # What each release shipped (released/record.sh). An update replaces a file that is still one of these and keeps an edited one.
 307e2729c0931de12c5e4fc5dac7f7821d59e17e15bf5530a3f4084992456d23 bots/big-head/SOUL.md
 21400df82c9e05841d3eee55c3bfe76861c97b45b335f6b337b61129f698a77b bots/claude-settings.json
+c733ee9b2836632235f39f766e162989c70f4fe75a1482dbccbd86510f8aea3e bots/claude-settings.json
 50ceca0d7ae474e2c1d2c652cff06bfeb95d1e2eaa1f166eebe60df8cdf0b8be bots/dinesh/SOUL.md
 2f9dce279de2ad6c86b538e1a688b52c7f36205a5794c0a93a73ba7db002bd75 bots/erlich/SOUL.md
 2e1caf7b59369dada78fcf69dbb48674a8b331f78072db8c50d03799bba83538 bots/gavin/SOUL.md
