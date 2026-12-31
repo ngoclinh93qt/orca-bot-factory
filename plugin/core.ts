@@ -22,16 +22,40 @@ export type Env = {
   src: string
 }
 
+/** Picks the value for the platform this is running on. */
+function perOs<T>(opts: { mac: T; win: T; linux?: T }): T {
+  if (process.platform === 'win32') return opts.win
+  if (process.platform === 'darwin') return opts.mac
+  return opts.linux ?? opts.mac
+}
+
+/** Where the orca CLI ships inside the installed app, per platform; null when the app is not in a known place. */
+function bundledOrca(): string | null {
+  const home = os.homedir()
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local')
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files'
+  const candidates = perOs({
+    mac: ['/Applications/Orca.app/Contents/Resources/bin/orca', path.join(home, 'Applications/Orca.app/Contents/Resources/bin/orca')],
+    win: [path.join(localAppData, 'Programs', 'Orca', 'resources', 'bin', 'orca.exe'), path.join(programFiles, 'Orca', 'resources', 'bin', 'orca.exe')],
+    linux: ['/opt/Orca/resources/bin/orca', '/usr/lib/orca/resources/bin/orca', path.join(home, '.local/share/Orca/resources/bin/orca')]
+  })
+  return candidates.find((p) => fs.existsSync(p)) ?? null
+}
+
 export function defaultEnv(): Env {
-  const app = '/Applications/Orca.app/Contents/Resources/bin/orca'
   return {
     home: process.env.BOT_FACTORY_HOME || os.homedir(),
-    orca: process.env.ORCA || (fs.existsSync(app) ? app : 'orca'),
+    orca: process.env.ORCA || bundledOrca() || 'orca',
     src: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   }
 }
 
-const PATH = ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin', process.env.PATH ?? ''].join(':')
+// The PATH child commands get. The Unix tool folders are prepended only off Windows, and the pieces are
+// joined with the platform's own separator -- joining with ':' on Windows glues the first real PATH folder
+// onto the prefix and silently loses it.
+const PATH = [...perOs({ mac: ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin', '/usr/sbin', '/sbin'], win: [] as string[] }), process.env.PATH ?? '']
+  .filter(Boolean)
+  .join(path.delimiter)
 const read = (f: string) => {
   try {
     return fs.readFileSync(f, 'utf8')
@@ -135,6 +159,29 @@ export const updateReady = (info: RepoInfo, version: string) => info.ok && info.
 
 export type Check = { id: string; label: string; ok: boolean; detail: string; fix?: string; optional?: boolean }
 
+/**
+ * Python 3 answers to `python3` on Unix, but the official Windows installer never creates that name: there it
+ * is `python` or the `py` launcher. On Windows a Microsoft Store alias stub also sits on PATH as `python3.exe`
+ * and prints "Python was not found" -- it exits non-zero, and the version check below rejects it either way.
+ */
+async function python3(): Promise<{ code: number; out: string }> {
+  const tries: [string, string[]][] = perOs({
+    mac: [['python3', ['--version']]],
+    win: [
+      ['python3', ['--version']],
+      ['python', ['--version']],
+      ['py', ['-3', '--version']]
+    ]
+  })
+  let last = { code: 127, out: 'not found' }
+  for (const [cmd, args] of tries) {
+    const r = await run(cmd, args)
+    if (!r.code && /^Python 3\./.test(r.out)) return r
+    last = r
+  }
+  return { code: last.code || 127, out: last.out }
+}
+
 export async function checks(env: Env): Promise<Check[]> {
   const has = async (cmd: string, args: string[]) => run(cmd, args)
   const [gh, auth, jq, git, py, orca, claude, codex] = await Promise.all([
@@ -142,19 +189,19 @@ export async function checks(env: Env): Promise<Check[]> {
     has('gh', ['auth', 'status']),
     has('jq', ['--version']),
     has('git', ['--version']),
-    has('python3', ['--version']),
+    python3(),
     has(env.orca, ['status', '--json']),
     has('claude', ['--version']),
     has('codex', ['--version'])
   ])
   const first = (s: string) => s.split('\n')[0].slice(0, 120)
   return [
-    { id: 'gh', label: 'GitHub CLI', ok: !gh.code, detail: gh.code ? 'not found' : first(gh.out), fix: 'brew install gh' },
+    { id: 'gh', label: 'GitHub CLI', ok: !gh.code, detail: gh.code ? 'not found' : first(gh.out), fix: perOs({ mac: 'brew install gh', win: 'winget install GitHub.cli', linux: 'Install gh from your package manager' }) },
     { id: 'gh-auth', label: 'GitHub sign-in', ok: !auth.code, detail: auth.code ? 'not signed in' : 'signed in', fix: 'gh auth login, then gh auth refresh -s project' },
-    { id: 'jq', label: 'jq', ok: !jq.code, detail: jq.code ? 'not found' : first(jq.out), fix: 'brew install jq' },
-    { id: 'git', label: 'git', ok: !git.code, detail: git.code ? 'not found' : first(git.out), fix: 'xcode-select --install' },
-    { id: 'python3', label: 'Python 3', ok: !py.code, detail: py.code ? 'not found' : first(py.out), fix: 'xcode-select --install' },
-    { id: 'orca', label: 'Orca CLI', ok: !orca.code, detail: orca.code ? 'cannot reach Orca' : env.orca, fix: 'Keep Orca open; the CLI is in Orca.app/Contents/Resources/bin' },
+    { id: 'jq', label: 'jq', ok: !jq.code, detail: jq.code ? 'not found' : first(jq.out), fix: perOs({ mac: 'brew install jq', win: 'winget install jqlang.jq', linux: 'Install jq from your package manager' }) },
+    { id: 'git', label: 'git', ok: !git.code, detail: git.code ? 'not found' : first(git.out), fix: perOs({ mac: 'xcode-select --install', win: 'winget install Git.Git', linux: 'Install git from your package manager' }) },
+    { id: 'python3', label: 'Python 3', ok: !py.code, detail: py.code ? 'not found' : first(py.out), fix: perOs({ mac: 'xcode-select --install', win: 'winget install Python.Python.3.13, then reopen Orca so it picks up the new PATH', linux: 'Install python3 from your package manager' }) },
+    { id: 'orca', label: 'Orca CLI', ok: !orca.code, detail: orca.code ? 'cannot reach Orca' : env.orca, fix: perOs({ mac: 'Keep Orca open; the CLI is in Orca.app/Contents/Resources/bin', win: 'Keep Orca open; the CLI is in %LOCALAPPDATA%\\Programs\\Orca\\resources\\bin', linux: 'Keep Orca open; the CLI is in the app resources/bin folder' }) },
     { id: 'claude', label: 'Claude Code', ok: !claude.code, detail: claude.code ? 'not found' : first(claude.out), fix: 'Install Claude Code and sign in', optional: true },
     { id: 'codex', label: 'Codex', ok: !codex.code, detail: codex.code ? 'not found (remove codex: models from stations.tsv)' : first(codex.out), optional: true }
   ]
