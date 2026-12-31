@@ -2,7 +2,7 @@
 
 The product development pipeline for Puff, running on this machine with the **Orca Bots** team shared by every project, plus Claude, Codex and GitHub. (This is the dev line as it runs for Puff, a macOS desktop companion; the names, tools and release steps below are that project's example. Adapt them in `config.sh`, `PLAYBOOK.md` and `roles/`.)
 
-- **The bot team:** 9 bots in `~/.orca/bots/` (Monica, Richard, Gavin, Erlich, Dinesh, Gilfoyle, Big Head, Laurie, Jared). A bot's SOUL.md describes only its role; the role table is in [PLAYBOOK.md](PLAYBOOK.md) §The bot team.
+- **The bot team:** 7 bots in `~/.orca/bots/` (Monica, Richard, Erlich, Dinesh, Gilfoyle, Laurie, Jared). A bot's SOUL.md describes only its role; the role table is in [PLAYBOOK.md](PLAYBOOK.md) §The bot team.
 - **Specific to Puff:** the process in [PLAYBOOK.md](PLAYBOOK.md), the configuration in [config.sh](config.sh), notes for each role in [roles/](roles/).
 - **What the owner does:** discusses ideas with Monica in Orca, sets direction and goals, and approves designs in one batch (`design:ok`); after that nothing waits for the owner. Read the daily digest in the pinned issue (a read-only summary). Feedback: the `factory:feedback` label, or tell Monica.
 - **Flow (lean, 2026-12-07):** idea → design (`Size: chore|small|large`, Done when, E2E, milestone) → owner approves (`design:ok`) → ready → building → **check** (one check per PR: gate for `size:chore`, gate + VM e2e for `size:small`, gate + code read + VM e2e for `size:large`) → approved → ship (merge) → release per milestone (or a `hotfix` at once). Two failed check rounds park a PR (`factory:parked`, blocks nothing). At most `FACTORY_WIP_PRS` PRs in flight.

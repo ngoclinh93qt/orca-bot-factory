@@ -138,6 +138,7 @@ checkout() { # your checkout: only a fast-forward, which git refuses when it wou
 	if [ "$(g symbolic-ref --quiet --short HEAD || true)" = "$base" ] && g merge -q --ff-only "origin/$base" >/dev/null 2>&1; then echo "Your checkout is up to date too."
 	else echo "Your checkout was left as it is: git pull when you are ready."; fi
 }
+kept_bots() { awk -F'\t' '{ print $1 "\t" $2 " " $3 ($4 ~ /^kept, but/ ? ": " $4 : "") }' <<<"$1"; } # souls.py's lines, with what the owner has to change
 souls() { python3 -I "$here/souls.py" --src "$here" --factory "$wt/factory" "$@"; }
 can_run() { # the worktree's factory/ loads: every script parses, and a tick that dispatches nothing goes through
 	local out

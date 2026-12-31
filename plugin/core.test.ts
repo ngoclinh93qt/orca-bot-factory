@@ -70,7 +70,7 @@ test('finds the team in Orca, prompts for the missing bots and writes their soul
   try {
     await until(env, 'install', repo, 'dev')
     const s = botStates(env, repo)
-    assert.equal(s.length, 9)
+    assert.equal(s.length, 7)
     const by = Object.fromEntries(s.map((b) => [b.name, b]))
     assert.equal(by.Dinesh.soul, 'other')
     assert.equal(by.Laurie.soul, 'factory')
@@ -82,8 +82,8 @@ test('finds the team in Orca, prompts for the missing bots and writes their soul
     assert.equal(botStates(env, repo, [{ name: 'Mona', folder: 'monicai', role: '', purpose: 'Plans.' }])[0].coordinator, true)
 
     const prompt = botPrompt(env)
-    assert.equal(prompt.split('\n').filter((l) => l.includes(' bot create --offer ')).length, 7)
-    assert.ok(prompt.includes('--name "Big Head" --purpose "QA: uses the built change'))
+    assert.equal(prompt.split('\n').filter((l) => l.includes(' bot create --offer ')).length, 5)
+    assert.ok(prompt.includes('--name "Gilfoyle" --purpose "Reviewer: checks each pull request once'))
     assert.ok(!prompt.includes('"Dinesh"'))
 
     assert.deepEqual(applySouls(env).applied, ['Dinesh'])
@@ -130,13 +130,13 @@ test('builds the Team view and saves one station only after checking it', async 
   try {
     await until(env, 'install', repo, 'dev')
     const v = await teamView(env, repo)
-    assert.equal(v.bots.length, 9)
+    assert.equal(v.bots.length, 7)
     assert.deepEqual(v.problems, [])
     assert.deepEqual(v.orphans, [])
     const dinesh = v.bots.find((b) => b.name === 'Dinesh')!
     assert.ok(dinesh.rows.length >= 2 && dinesh.rows.every((r) => r.stage === 'Build'))
     assert.ok(dinesh.avatar?.startsWith('data:image/svg+xml;base64,'))
-    assert.equal(v.bots.find((b) => b.name === 'Gavin')!.avatar, null)
+    assert.ok(!v.bots.some((b) => ['Gavin', 'Big Head'].includes(b.name)))
     assert.ok(v.limits.some((l) => l.key === 'FACTORY_MAX_ROUNDS' && l.value === '2'))
 
     // A preview changes nothing; a bad label or bot is refused; a stale read is refused; a good edit is written.

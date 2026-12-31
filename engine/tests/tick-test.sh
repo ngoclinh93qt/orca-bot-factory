@@ -57,25 +57,25 @@ runs_n() { jq -s --arg r "$1" '[.[]|select(.station=="nhip" and .result==$r)]|le
 lease() { jq -cn --argjson at "$(at "$2")" --arg m "$3" --arg st "${4:-}" '{at:$at,slot:$at,automation_id:"auto-old",model:$m} + (if $st=="" then {} else {started:$st} end)' >"$N/$1.lease"; }
 
 # K7: no station has work → exit 1, no run created.
-reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-no.sh|qa|-"
+reset; table "qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-no.sh|qa|-"
 setslot qa "2026-11-30 09:45"
 tick "2026-11-30 10:03"; check "K7 no work: exits 1" 1 "$?"
 check "K7 creates no run" 0 "$(creates)"; check "K7 a slot without work is still recorded" "$(at "2026-11-30 10:00")" "$(cat "$N/qa.slot")"
 
 # K2/K3: */15 with work, the 10:03 tick dispatches the 10:00 slot (≤ 5 minutes late) on the right model; the next tick does not dispatch again.
-reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
+reset; table "qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
 setslot qa "2026-11-30 09:45"
 tick "2026-11-30 10:03"; check "dispatch: tick still exits 1" 1 "$?"
 check "dispatches exactly 1 run" 1 "$(creates)"
 c="$(created 1)"; check "run uses codex" yes "$(has "$c" "--agent codex --model gpt-x --effort high")"
-check "one-off run for the right bot" yes "$(has "$c" "--bot Big Head --name app · QA · 30/11 10:00")"
+check "one-off run for the right bot" yes "$(has "$c" "--bot Two Words --name app · QA · 30/11 10:00")"
 check "prompt has Lease <key>:<at>" yes "$(has "$c" "Station: qa. Follow $(cd "$T/repo/factory" && pwd -P)/RUN.md. Lease: qa:$(at "2026-11-30 10:03").")"
 check "has --once --by" yes "$(has "$c" "--once --by")"
 check "lease records id and model" "auto-1 codex" "$(jq -r '.automation_id+" "+.model' "$N/qa.lease")"
 check "runs.jsonl dispatched" 1 "$(runs_n dispatched)"
 rm -f "$N/qa.lease"; tick "2026-11-30 10:08"; check "next tick, same slot: no second dispatch" 1 "$(creates)"
 # K3: Codex out of limit → Opus.
-reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
+reset; table "qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
 FAKE_CODEX=1 tick "2026-11-30 10:03"
 check "K3 codex out of limit → opus" yes "$(has "$(created 1)" "--agent claude --model opus")"
 # Three-tier chain: fable out → codex; both out → opus.
@@ -118,7 +118,7 @@ tick "2026-12-01 07:55"; check "K4 07:55 still none" 0 "$(creates)"
 tick "2026-12-01 08:01"; check "K4 08:01 Ship runs again" 1 "$(creates)"
 
 # K6: a live lease → no dispatch, .slot unchanged.
-reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
+reset; table "qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
 setslot qa "2026-11-30 09:45"; lease qa "2026-11-30 09:50" codex "2026-11-30T02:51:00Z"
 tick "2026-11-30 10:03"; check "K6 lease held: no dispatch" 0 "$(creates)"
 check "K6 .slot unchanged" "$(at "2026-11-30 09:45")" "$(cat "$N/qa.slot")"
@@ -135,7 +135,7 @@ tick "2026-11-30 10:06"; check "#243 K1 ended run: lease-ended, not lease-ttl, n
 check "#243 K3 the next Ship slot is dispatched, not skip-grace" "1 0" "$(creates) $(runs_n skip-grace)"
 check "#243 K1 an ended run is not removed" 0 "$(grep -c '^automations remove' "$T/orca.log")"
 # Lease not started, automation gone (the run ended before bot-workspace.sh), minute 4 → released at once, dispatched again.
-reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"; setslot qa "2026-11-30 09:45"; lease qa "2026-11-30 09:59" codex; echo '{"result":{"automations":[]}}' >"$T/list.json"
+reset; table "qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"; setslot qa "2026-11-30 09:45"; lease qa "2026-11-30 09:59" codex; echo '{"result":{"automations":[]}}' >"$T/list.json"
 tick "2026-11-30 10:03"; check "unstarted and gone minute 4: lease released" "1 1" "$(runs_n lease-unstarted) $(grep -c 'ended before it started' "$runs")"
 check "unstarted: dispatched again" 1 "$(creates)"
 check "unstarted: automation no longer listed is not removed" 0 "$(grep -c '^automations remove' "$T/orca.log")"
@@ -187,7 +187,7 @@ check "#243 lease.sh start logs the dispatch-to-start gap" yes "$(jq -r 'select(
 "$bin/lease.sh" done "khong-co:1"; check "lease.sh done without a lease: exits 0" 0 "$?"
 "$bin/lease.sh" done qa 2>/dev/null; check "lease.sh missing <at>: refused" 1 "$?"
 # Every run ends with a line in the log, once: written by the tick for a run that died, and not again for one that wrote it itself.
-Q='qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-'
+Q='qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-'
 died() { reset; table "$Q"; setslot qa "2026-11-30 09:45"; lease qa "2026-11-30 09:59" codex "$1"; echo '{"result":{"automations":[]}}' >"$T/list.json"; }
 ends() { jq -s '[.[]|select(.station=="run")]|length' "$runs"; }
 died ""; tick "2026-11-30 10:03"; check "a run that died: its last line written by the tick" "1 infra" "$(ends) $(jq -r 'select(.station=="run").result' "$runs")"
@@ -224,7 +224,7 @@ check "agents: a label of your own stays on Claude" yes "$(got "best" >/dev/null
 check "models: nothing usable: said, not dispatched" "none 1" "$(m="$(got "omp")"; echo "${m:-none}") $(got omp >/dev/null; grep -c 'no model left' "$N/error.log")"
 
 # An old run still alive after release does not remove the new run's lease (review #163 item 1).
-reset; table "qa|Big Head|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
+reset; table "qa|Two Words|QA|codex:gpt-x,opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-"
 setslot qa "2026-11-30 09:45"; tick "2026-11-30 10:00"; "$bin/lease.sh" start "qa:$(at "2026-11-30 10:00")"
 tick "2026-11-30 12:05"; check "TTL: release run A, dispatch B" "1 2" "$(runs_n lease-ttl) $(creates)"
 "$bin/lease.sh" done "qa:$(at "2026-11-30 10:00")"; check "A calls done: B's lease stays" "$(at "2026-11-30 12:05")" "$(jq -r .at "$N/qa.lease")"
@@ -239,7 +239,7 @@ check "limit: A calls done, no third run" 2 "$(creates)"
 # K8: 4 stations due at once, slot.sh allows 1 per tick → dispatched in turn, waiting stations first, no slot lost.
 reset; table "a|Dinesh|A|opus:opus|high|*/10 * * * *|10|pre-yes.sh|builder-opus|-" \
 	"b|Dinesh|B|sonnet:sonnet|medium|*/10 * * * *|10|pre-yes.sh|builder-sonnet|-" \
-	"c|Big Head|C|opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-" \
+	"c|Two Words|C|opus:opus|high|*/15 * * * *|10|pre-yes.sh|qa|-" \
 	"d|Gilfoyle|D|opus:opus|high|*/10 * * * *|10|pre-yes.sh|reviewer|-"
 for k in a b c d; do setslot "$k" "2026-11-30 09:30"; done
 for t in 10:00 10:05; do echo 1 >"$T/slots"; tick "2026-11-30 $t"; done
@@ -252,7 +252,7 @@ check "K8 no station loses its slot" 5 "$(creates)"
 check "K8 no machine slot writes no error line" 0 "$(cat "$N/error.log" 2>/dev/null | wc -l | tr -d ' ')"
 
 # #240: no machine slot is waiting, not an alarm. K1: no error line, no alarm, logged as waiting; K2: later due stations wait too.
-reset; table "a|Dinesh|A|opus:opus|high|*/10 * * * *|10|pre-yes.sh|builder-opus|-" "b|Big Head|B|opus:opus|high|*/10 * * * *|10|pre-yes.sh|qa|-"
+reset; table "a|Dinesh|A|opus:opus|high|*/10 * * * *|10|pre-yes.sh|builder-opus|-" "b|Two Words|B|opus:opus|high|*/10 * * * *|10|pre-yes.sh|qa|-"
 setslot a "2026-11-30 09:50"; setslot b "2026-11-30 09:50"
 echo 0 >"$T/slots"; tick "2026-11-30 10:01"; check "no slot: tick exits 1 (no alarm)" 1 "$?"
 check "no slot: no error line" 0 "$(cat "$N/error.log" 2>/dev/null | wc -l | tr -d ' ')"
@@ -286,7 +286,7 @@ SLOT="$T/slot-noexec" tick "2026-11-30 10:01"; check "K2 gate cannot run: alarm 
 reset; table "$two"; setslot a "2026-11-30 09:30"; ln -sf "$T/no-such-gate" "$T/slot-dangling"
 SLOT="$T/slot-dangling" tick "2026-11-30 10:01"; check "K2 dangling gate link: alarm with code 126, no dispatch" "0 yes 0" "$? $(grep -q 'machine gate .* exited 126' "$N/error.log" && echo yes) $(creates)"
 # K1 + K3: the gate always says no slot for 3 hours, two stations due every 30 minutes → quiet for 2 hours, then one alarm.
-reset; table "$two" "b|Big Head|B|opus:opus|high|15,45 * * * *|10|pre-yes.sh|qa|-"
+reset; table "$two" "b|Two Words|B|opus:opus|high|15,45 * * * *|10|pre-yes.sh|qa|-"
 setslot a "2026-11-30 09:30"; setslot b "2026-11-30 09:45"; echo 0 >"$T/slots"
 r="$(ticks "2026-11-30 10:01" "2026-11-30 11:56")"; check "K1 under 2 hours of waiting: no alarm, no error line" "0 0" "$(zeros "$r") $(cat "$N/error.log" 2>/dev/null | wc -l | tr -d ' ')"
 r="$(ticks "2026-11-30 12:01" "2026-11-30 13:01")"; check "K3 past 2 hours: exactly one alarm, one error line" "1 1" "$(zeros "$r") $(waitalarms)"
@@ -297,7 +297,7 @@ rm -f "$N"/*.lease; echo 0 >"$T/slots"
 r="$(ticks "2026-11-30 13:46" "2026-11-30 15:41")"; check "K4 new episode quiet for 2 hours" "0 1" "$(zeros "$r") $(waitalarms)"
 r="$(ticks "2026-11-30 15:46" "2026-11-30 16:31")"; check "K4 new episode alarms once" "1 2" "$(zeros "$r") $(waitalarms)"
 # K3: another alarm went out 35 minutes before the 2-hour mark: the wait alarm is held back by the hourly limit, then goes out once.
-reset; table "$two" "b|Big Head|B|opus:opus|high|15,45 * * * *|10|pre-yes.sh|qa|-"
+reset; table "$two" "b|Two Words|B|opus:opus|high|15,45 * * * *|10|pre-yes.sh|qa|-"
 setslot a "2026-11-30 09:30"; setslot b "2026-11-30 09:45"; echo 0 >"$T/slots"
 ticks "2026-11-30 10:01" "2026-11-30 11:56" >/dev/null; at "2026-11-30 11:26" >"$N/alarm-last"
 r="$(ticks "2026-11-30 12:01" "2026-11-30 13:01")"; check "K3 limiter held it back: one alarm within an hour of the mark" 1 "$(zeros "$r")"

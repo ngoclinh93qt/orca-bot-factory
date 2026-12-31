@@ -14,16 +14,10 @@
       "purpose": "Architect: decides how a change fits the system, records it as a one-page decision, and marks every irreversible step."
     },
     {
-      "name": "Gavin",
-      "folder": "gavin",
-      "role": "Design Lead",
-      "purpose": "Design Lead: critiques both UI/UX and system design, briefs the Designer, makes concept images. Decides nothing."
-    },
-    {
       "name": "Erlich",
       "folder": "erlich",
       "role": "Designer",
-      "purpose": "Designer: builds two to three real options in Claude Design under the Design Lead, and makes the final design call."
+      "purpose": "Designer: takes a design from the brief to the buildable spec in Claude Design, makes the images it needs, and decides."
     },
     {
       "name": "Dinesh",
@@ -35,13 +29,7 @@
       "name": "Gilfoyle",
       "folder": "gilfoyle",
       "role": "Reviewer",
-      "purpose": "Reviewer: reviews pull requests for correctness, design fit and risk, and audits security weekly. Required fixes only."
-    },
-    {
-      "name": "Big Head",
-      "folder": "big-head",
-      "role": "QA",
-      "purpose": "QA: uses the built change like a real user on a real build, with hidden scenarios, and reports what actually happens."
+      "purpose": "Reviewer: checks each pull request once, reading the code and running the app, and audits security weekly. Required fixes only."
     },
     {
       "name": "Laurie",

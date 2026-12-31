@@ -143,7 +143,7 @@ export const COLUMNS = [
 const HOLDS: Record<string, [section: RegExp, bot: string]> = {
   idea: [/^triage/, 'Monica'], design: [/^design/, 'Erlich'], arch: [/^architect/, 'Richard'], ready: [/^builder/, 'Dinesh'], building: [/^builder/, 'Dinesh'],
   rework: [/^builder/, 'Dinesh'], parked: [/^triage/, 'Monica'], 'needs-human': [/^triage/, 'Monica'], check: [/^check/, 'Gilfoyle'], review: [/^review|^check/, 'Gilfoyle'],
-  qa: [/^qa/, 'Big Head'], approved: [/^shipper/, 'Laurie'], polish: [/^qa/, 'Big Head'], done: [/^shipper/, 'Laurie']
+  qa: [/^qa|^check/, 'Gilfoyle'], approved: [/^shipper/, 'Laurie'], polish: [/^qa|^check/, 'Gilfoyle'], done: [/^shipper/, 'Laurie']
 }
 const DOING: Record<string, string> = {
   idea: 'Waits to be shaped', design: 'In design', arch: 'Architecture', ready: 'In the queue', building: 'Being built', rework: 'Sent back, being fixed', parked: 'Parked',

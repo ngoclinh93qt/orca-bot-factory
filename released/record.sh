@@ -27,7 +27,7 @@ for line in lines:
     if os.path.exists(os.path.join(root, "engine/RUN.md")): put(f"{line}/RUN.md", os.path.join(root, "engine/RUN.md"))
     for rel, p in files(os.path.join("lines", line)): put(f"{line}/{rel}", p)
 for rel, p in files("bots"):
-    if rel.endswith("/SOUL.md") or rel == "claude-settings.json": put(f"bots/{rel}", p)
+    if rel.endswith(("/SOUL.md", "claude-settings.json")): put(f"bots/{rel}", p)
 PY
 }
 for t in $tags; do
