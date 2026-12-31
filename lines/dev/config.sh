@@ -21,6 +21,10 @@ FACTORY_RECHECK_FULL_PCT="${FACTORY_RECHECK_FULL_PCT:-30}"   # recheck.sh: a sec
 FACTORY_PRECHECK_NEW="${FACTORY_PRECHECK_NEW:-1}"      # has-triage.sh starts a triage run only for issues opened or changed since the last one (what is left: once a day); 0 = every hour while one is left
 FACTORY_BRIEF_LEAN="${FACTORY_BRIEF_LEAN:-1}"          # brief.sh prints only the settings the station's text names; 0 = all of them
 FACTORY_BRIEF_PAGE="${FACTORY_BRIEF_PAGE:-18000}"      # brief.sh prints a longer brief in parts of this many characters, so the bot's shell does not cut it (limit 20,000); 0 = in one piece
+FACTORY_IMAGES="${FACTORY_IMAGES:-3}"                 # imagine.sh: images the Designer may make for one issue, with Codex on this Mac; 0 = none
+FACTORY_IMAGE_CMD="${FACTORY_IMAGE_CMD:-}"             # imagine.sh: your own image command instead of Codex: it reads the description on stdin and writes the PNG named by its last argument
+FACTORY_ARCH_CRITIC="${FACTORY_ARCH_CRITIC:-one-way}"   # critique.sh: another model critiques an architecture note: one-way = only with a step that cannot be undone; always = every note; off = none
+FACTORY_CRITIC_CHAIN="${FACTORY_CRITIC_CHAIN:-codex:,opus:opus}"   # critique.sh: who reads it, best first (codex or a Claude model; "codex:" = the model Codex is set to)
 FACTORY_RISK_MODEL="${FACTORY_RISK_MODEL:-fable}"      # the model label that goes first in the check of a risk:* PR (it must be in the check station's chain); "" in local/config.sh = the chain's own order
 FACTORY_REQUIRE_SUMMARY="${FACTORY_REQUIRE_SUMMARY:-1}"   # open-pr.sh refuses a PR without the Builder's summary; 0 = opens it with a line saying there is none
 FACTORY_PROTECT_BRANCH="${FACTORY_PROTECT_BRANCH:-1}"      # safety: setup-github.sh protects FACTORY_BASE on GitHub (a PR with a green gate, no force-push or deletion; protect-branch.sh); only the owner may change it

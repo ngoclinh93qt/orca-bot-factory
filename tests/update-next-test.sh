@@ -11,7 +11,7 @@ echo '[{"version":"9.0.0","summary":"The next one."}]' >"$next/news.json"
 L="$next/lines/dev"; mkdir "$L/migrations"
 sed -i '' -e $'s/^digest\t/daily\t/' -e $'s/^\\(ship\t.*\\)\\*\\/5 /\\1*\\/7 /' "$L/stations.tsv"
 printf 'extra\tErlich\tExtra\tsonnet:sonnet\tlow\t0 1 * * *\t720\t-\tshipper\t-\n' >>"$L/stations.tsv"
-printf 'station\tdigest\tdaily\nbot\tGavin\tErlich\nlabel\tfactory:qa\tfactory:check\n' >>"$L/moved.tsv"
+printf 'station\tdigest\tdaily\nbot\tJared\tErlich\nlabel\tfactory:qa\tfactory:check\n' >>"$L/moved.tsv"
 sed -i '' 's/^FACTORY_WIP_PRS=3/FACTORY_WIP_PRS=5/' "$L/config.sh"
 printf 'echo step >>"$STATE_DIR/steps"\n' >"$L/migrations/001-first.sh"
 # GitHub: one issue at the renamed label, in a file. Exported, so it goes before a real gh on PATH.
@@ -32,7 +32,7 @@ later() {
 	export GH="$T/gh1"; mkdir "$GH"; echo factory:qa >"$GH/labels"
 	d="$(repo later 0.7.0)"; f="$d/factory"; N="$d/.git/factory/nhip"
 	up "$here" "$d" >/dev/null
-	printf 'digest\tcron=0 20 * * *\nship\tcron=*/9 * * * *\nmine\tbot=Gavin\tname=Mine\tchain=opus:opus\teffort=low\tcron=0 2 * * *\tgrace=720\tprecheck=-\tsection=shipper\ttask=-\n' >"$f/local/stations.tsv"
+	printf 'digest\tcron=0 20 * * *\nship\tcron=*/9 * * * *\nmine\tbot=Jared\tname=Mine\tchain=opus:opus\teffort=low\tcron=0 2 * * *\tgrace=720\tprecheck=-\tsection=shipper\ttask=-\n' >"$f/local/stations.tsv"
 	echo 'FACTORY_WIP_PRS=4' >>"$f/local/config.sh"; push_all "$d" mine; echo 42 >"$N/digest.slot"
 	local own; own="$(git -C "$d" rev-parse HEAD:factory/local)"
 	out="$(up "$next" --check "$d")"

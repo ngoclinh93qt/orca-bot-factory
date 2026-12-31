@@ -59,7 +59,8 @@ if [ "$mode" = check ]; then
 	tell_items
 	wt="$tmp/see"; s="$(souls plan)"
 	show "Bots that get the new soul or settings:" update "$(awk -F'\t' '{print $1 "\t" $2 " " $3}' <<<"$s")" ""
-	show "Bots you edited, kept:" edited "$(awk -F'\t' '{print $1 "\t" $2 " " $3}' <<<"$s")" ""
+	show "Bots you edited, kept:" edited "$(kept_bots "$s")" ""
+	show "Bots the team no longer has:" retired "$(awk -F'\t' '{print $1 "\t" $2 ": " $4}' <<<"$s")" ""
 	show "Bots to create in Orca:" missing "$(awk -F'\t' '{print $1 "\t" $2}' <<<"$s")" ""
 	exit 0
 fi
@@ -231,9 +232,11 @@ stop_at after
 
 why=""
 if migrate && stop_at migrated && moves there "$bk" && live_table "$bk" && s="$(souls apply "$bk")" && stop_at souls && { scheduler || { why="the scheduler could not be set up"; false; }; }; then
+	r="$(awk -F'\t' '{print $1 "\t" $2 ": " $4}' <<<"$s")" k="$(kept_bots "$s")"
 	s="$(awk -F'\t' '{print $1 "\t" $2 " " $3}' <<<"$s")"
 	show "Bots that got the new soul or settings:" update "$s" ""
-	show "Bots you edited, kept:" edited "$s" ""
+	show "Bots you edited, kept:" edited "$k" ""
+	show "Bots the team no longer has:" retired "$r" ""
 	show "Press Create for these bots in the Bot Factory panel:" missing "$s" ""
 else
 	why="${why:-a step on this machine failed}"

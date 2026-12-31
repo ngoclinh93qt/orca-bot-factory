@@ -39,7 +39,7 @@ The `orca` command ships inside the app: `/Applications/Orca.app/Contents/Resour
 7. `gh auth refresh -s project && factory/bin/setup-github.sh`.
 8. Bots: every bot named in `stations.tsv` must exist in Orca (`orca bot list`). The owner creates missing ones;
    their souls are in `~/orca-bot-factory/bots/<name>/SOUL.md`, and `bots/claude-settings.json` is the template
-   for each Claude bot's `<bot home>/.claude/settings.json` (fewer plugins and tools loaded into every call).
+   for each Claude bot's `<bot home>/.claude/settings.json` (fewer plugins and tools loaded into every call; Erlich's is `bots/erlich/claude-settings.json`).
    Never press Create or approve anything for the owner.
 9. Commit `factory/` to the base branch and push. Station runs work in fresh worktrees of `origin/<base>`.
 10. `factory/bin/setup-bots.sh`, then `orca automations list` shows `<project> · Nhịp` and `Watch: <project> Nhịp switched off`.

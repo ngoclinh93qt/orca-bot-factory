@@ -36,7 +36,7 @@ test('says schedules in words', () => {
 
 test('checks the bot, the model chain and the effort of a row', () => {
   const row = (chain: string, effort = 'high', bot = 'Gilfoyle') => ['k', bot, 'n', chain, effort, '*/5 * * * *', '10', '-', 'checker', '-']
-  const team = ['Gilfoyle', 'Big Head']
+  const team = ['Gilfoyle', 'Two Words']
   assert.deepEqual(rowProblems(row('fable:claude-fable-5-2,opus:opus'), team), [])
   assert.deepEqual(rowProblems(row('script:-', '-'), team), [])
   assert.match(rowProblems(row('gpt:gpt-6'), team)[0], /model chain "gpt:gpt-6"/)
@@ -44,7 +44,7 @@ test('checks the bot, the model chain and the effort of a row', () => {
   assert.match(rowProblems(row('opus:opus', 'turbo'), team)[0], /effort "turbo"/)
   assert.match(rowProblems(row('script:-', 'low'), team)[0], /script station takes effort -/)
   assert.match(rowProblems(row('opus:opus', 'high', 'Gilfoyl'), team)[0], /bot Gilfoyl is not in the team/)
-  assert.deepEqual(rowProblems(row('opus:opus', 'high', 'big head'), team), [])
+  assert.deepEqual(rowProblems(row('opus:opus', 'high', 'two words'), team), [])
   assert.equal(parseChain('opus:opus, sonnet:sonnet'), null)
   assert.deepEqual(rowProblems(row('opus:opus,omp:anthropic/claude-opus-5-5'), team), [])
   assert.deepEqual(rowProblems(row('opencode:openrouter/x/y,pi:openai/z'), team), [])
@@ -103,5 +103,5 @@ test('places stations in columns and checks a board', () => {
   assert.deepEqual(boardProblems(board), [])
   const bad = boardProblems({ bots: [{ name: 'A', folder: 'a', role: '', purpose: '' }, { name: 'a', folder: 'a', role: '', purpose: '' }], columns: [{ id: 'X', name: '', note: '', color: 'gold' }], place: { k: 'nope' } })
   assert.equal(bad.length, 5, bad.join('\n'))
-  assert.equal(slug('Big Head'), 'big-head')
+  assert.equal(slug('Two Words'), 'two-words')
 })

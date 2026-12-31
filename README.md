@@ -15,7 +15,7 @@ The [Bot Metrics](https://github.com/ngoclinh93qt/orca-bot-metrics) plugin draws
 ## Who you talk to
 
 You only need to talk to **Monica, the coordinator**. Tell Monica what you want in Orca. Monica questions it, writes
-the design, brings in the design bots or the architect when it needs them, and sends you the design to approve. Once
+the design, brings in the designer or the architect when it needs them, and sends you the design to approve. Once
 you say yes, the issue is `ready` and the scheduler starts each next bot by itself: build, check, ship, release.
 
 You can still look in on anyone. Open a bot's own chat to ask what it did or to ask for a change. The bot
@@ -25,11 +25,9 @@ passes a product change to Monica, who shapes it into an issue, so it gets the s
 |---|---|
 | **Monica** (coordinator) | Navigator: turns your ideas into designs and issues, sorts new issues, reports what is stuck |
 | Richard | Architect: decides how a change fits the system, checks codebase health |
-| Gavin | Design lead: briefs and critiques designs |
-| Erlich | Designer: builds the design options and picks one |
+| Erlich | Designer: takes a design from the brief to the spec, makes the images it needs, and decides |
 | Dinesh | Builder: turns a ready issue into a tested PR |
-| Gilfoyle | Checker: checks each PR once, audits security weekly |
-| Big Head | QA: tries the built app like a user (idle in the lean flow) |
+| Gilfoyle | Checker: reads the code and uses the app, once per PR; audits security weekly |
 | Laurie | Ship, release and operations: merges, releases, handles incidents, improves the factory |
 | Jared | Marketing liaison: turns shipped work into updates, and feedback into ideas |
 
@@ -60,9 +58,9 @@ The repo has an **engine** shared by every line of work, and **lines**, each a p
   verdict, ship, release, milestones/ETA and the stuck report...). Scripts keep the books, agents do the thinking.
   `CHANGELOG.md` and `changelog/` say why each rule exists. A marketing line is planned.
 - `bots/<name>/SOUL.md`: who each bot is (Monica navigator and coordinator, Dinesh builder, Gilfoyle checker and security,
-  Big Head QA, Laurie ship, release and operations, Richard architect, Erlich and Gavin design, Jared liaison).
+  Laurie ship, release and operations, Richard architect, Erlich design, Jared liaison).
   `bots/claude-settings.json`: a lean `.claude/settings.json` for each Claude bot (fewer plugins, tools and MCP
-  servers loaded into every call; see [docs/INSTALL.md](docs/INSTALL.md), step 4).
+  servers loaded into every call; Erlich has one of its own, which allows Claude Design; see [docs/INSTALL.md](docs/INSTALL.md), step 4).
 - `skill/orca-bot-factory/`: a skill that lets your agent install, run and fix the factory, or start a new line.
 - `install.sh`, `update.sh`, `reset.sh`: install a line into a repo, move it to a newer version or back, return your changes to
   the default. `test.sh` runs every test of every line.
@@ -74,7 +72,7 @@ git clone https://github.com/ngoclinh93qt/orca-bot-factory ~/orca-bot-factory
 ~/orca-bot-factory/install.sh --line dev /path/to/your-repo   # then put your settings in factory/local/config.sh
 cd /path/to/your-repo
 gh auth refresh -s project && factory/bin/setup-github.sh      # labels, board, digest issue, branch protection
-# create the nine bots in Orca, copy their souls and claude-settings.json from bots/
+# create the seven bots in Orca, copy their souls and claude-settings.json from bots/
 factory/bin/setup-bots.sh                                      # one scheduler, every 5 minutes
 ```
 
@@ -116,7 +114,7 @@ steps, for a repository Orca already knows.
    between telling you (the default), updating by itself when it touches nothing you changed, and doing nothing.
 3. **Configure and test**: edit your settings (`factory/local/config.sh`) and the stations in place (the station
    table is checked before it is saved), then run every factory test.
-4. **The bot team**: which of the nine bots Orca has, and which still need their factory soul. Orca
+4. **The bot team**: which of the seven bots Orca has, and which still need their factory soul. Orca
    lets only you create bots, so the panel gives you a prompt to paste into any bot's chat: it offers
    one card per missing bot, and you press **Create bot** on each. **Apply souls** then writes each
    bot's SOUL.md (one you edited is kept beside it as SOUL.orig.md). An update replaces only souls you have not edited.

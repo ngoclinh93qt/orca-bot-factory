@@ -8,6 +8,9 @@ up() { bash "$here/update.sh" --no-tests "$@" 2>&1; }
 edited="$(git -C "$here" show v0.5.0:bots/gilfoyle/SOUL.md; echo '- my line')"
 bot dinesh Dinesh "$(git -C "$here" show v0.2.0:bots/dinesh/SOUL.md)"; git -C "$here" show v0.2.0:bots/dinesh/SOUL.md >"$HOME/.orca/bots/dinesh/SOUL.md"
 bot gilfoyle Gilfoyle "$edited"
+shared="$(git -C "$here" show v0.7.0:bots/claude-settings.json)"
+bot erlich Erlich mine; printf '%s\n' "$shared" >"$HOME/.orca/bots/erlich/.claude/settings.json"
+bot gavin Gavin "my Gavin"
 one() { # version [much]
 	local v="$1" n d f before t out tree w; n="r${1//./}${2:-}"; w="$v ${2:-untouched}"
 	HOME="$T/home-$n"; cp -R "$T/home" "$HOME"
@@ -25,6 +28,9 @@ one() { # version [much]
 	check "$w: stations as before" "" "$(comm -23 <(since <<<"$t" | sort) <(table "$f" | sort))"
 	check "$w: Dinesh's old soul is updated" "" "$(diff "$here/bots/dinesh/SOUL.md" "$HOME/.orca/bots/dinesh/SOUL.md")"
 	check "$w: Gilfoyle's edited soul is kept" "$edited" "$(cat "$HOME/.orca/bots/gilfoyle/SOUL.md")"
+	check "$w: the Designer's settings allow Artifact" "" "$(diff "$here/bots/erlich/claude-settings.json" "$HOME/.orca/bots/erlich/.claude/settings.json")"
+	check "$w: a bot the team dropped is left alone" "my Gavin" "$(cat "$HOME/.orca/bots/gavin/SOUL.md")"
+	has "$w: ...and named" "Gavin: its work goes to Erlich; pause it in Orca" "$out"
 	check "$w: not left paused or unfinished" "" "$(ls "$d/.git/factory/nhip/paused" "$d/.git/factory/update/journal" 2>/dev/null)"
 	check "$w: work records untouched" "claims 5" "$(cat "$d/.git/factory/runs.jsonl" "$d/.git/factory/nhip/check.slot" | xargs)"
 	check "$w: again changes nothing" "$(git -C "$d" rev-parse origin/main)" "$(up "$d" >/dev/null; git -C "$d" rev-parse origin/main)"
@@ -35,10 +41,17 @@ one() { # version [much]
 	check "$w: work since is kept" app "$(cat "$d/app.txt")"
 	check "$w: a commit on top, no history rewritten" "work since" "$(git -C "$d" log -1 --format=%s origin/main~1)"
 	check "$w: Dinesh's soul is back" "" "$(git -C "$here" show v0.2.0:bots/dinesh/SOUL.md | diff - "$HOME/.orca/bots/dinesh/SOUL.md")"
+	check "$w: the Designer's settings are back" "$shared" "$(cat "$HOME/.orca/bots/erlich/.claude/settings.json")"
 	check "$w: a second --rollback has nothing to take back" 1 "$(up --rollback "$d" >/dev/null; echo $?)"
 	up "$d" >/dev/null; check "$w: forward again" "0 $now_version" "$? $(version_of "$n")"
 	check "$w: settings still as before" "" "$(comm -23 <(sort <<<"$before") <(settings "$f" | sort))"
 }
+( # settings the owner edited: kept, and the update says what the Designer lacks
+	HOME="$T/home-mine"; cp -R "$T/home" "$HOME"; d="$(repo mine 0.7.0)"; sed 's/"deny": \[/"deny": [ "Mine",/' <<<"$shared" >"$HOME/.orca/bots/erlich/.claude/settings.json"
+	was="$(cat "$HOME/.orca/bots/erlich/.claude/settings.json")"; out="$(up "$d")"; fails=0
+	check "edited settings are kept" "$was" "$(cat "$HOME/.orca/bots/erlich/.claude/settings.json")"
+	has "...and the update says what to change" "Erlich .claude/settings.json: kept, but it denies Artifact" "$out"
+) >"$T/mine.out" 2>&1 &
 for v in 0.5.0 0.6.0 0.7.0; do release $v >/dev/null; one $v >"$T/$v.out" 2>&1 & one $v much >"$T/$v-much.out" 2>&1 & done; wait
 cat "$T"/*.out; fails="$(cat "$T"/*.out | grep -c '^FAIL')"
 

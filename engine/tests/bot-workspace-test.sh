@@ -79,7 +79,7 @@ touch "$st/auth-reported"; date -u +%Y-%m-%dT%H:%M:%SZ >"$st/medic-last"; sleep 
 git -C "$tmp/repo" remote set-url origin "$tmp/origin.git"
 printf '#!/bin/bash\ncase "$1 $2" in "automations create") echo "{\\"result\\":{\\"automation\\":{\\"id\\":\\"a2\\"}}}" ;; *) echo "{}" ;; esac\n' >"$tmp/orca"
 printf '#!/bin/sh\nexit 0\n' >"$tmp/slot"; chmod +x "$tmp/orca" "$tmp/slot"
-printf '#key\tbot\tname\tchain\teffort\tcron\tgrace\tprecheck\tsection\ttask\nqa\tBig Head\tQA\tsonnet:sonnet\thigh\t* * * * *\t10\t-\tqa\t-\n' >"$tmp/stations.tsv"
+printf '#key\tbot\tname\tchain\teffort\tcron\tgrace\tprecheck\tsection\ttask\nqa\tTwo Words\tQA\tsonnet:sonnet\thigh\t* * * * *\t10\t-\tqa\t-\n' >"$tmp/stations.tsv"
 ORCA="$tmp/orca" SLOT="$tmp/slot" FACTORY_STATIONS="$tmp/stations.tsv" TICK_NOW=$((1700000000 + 121*60)) "$bin/tick.sh" >/dev/null 2>&1
 check "K3 next slot after recovery: station dispatched, no lease-ttl" "1 0" "$(jq -s '[.[]|select(.station=="nhip" and .ref=="qa")]|"\([.[]|select(.result=="dispatched")]|length) \([.[]|select(.result|startswith("lease-"))]|length)"' -r "$runs")"
 # #253 K3: the outage is reported and the stopped run left no lease to expire, so the Medic precheck asks for no run.

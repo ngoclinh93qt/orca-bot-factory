@@ -84,18 +84,16 @@ prints what it would change, `--apply` does it.
 
 ## 4. Create the bots
 
-The team is nine Orca bots. Bots live in `~/.orca/bots/<name>` and serve every project on the machine,
+The team is seven Orca bots. Bots live in `~/.orca/bots/<name>` and serve every project on the machine,
 so you create them once.
 
 | Bot | Role | Folder in this repo |
 |---|---|---|
 | Monica | Navigator and **coordinator**: the bot you talk to; shapes issues and gets work to the others | `bots/monicai` |
 | Richard | Architect | `bots/richard` |
-| Gavin | Design lead | `bots/gavin` |
 | Erlich | Designer | `bots/erlich` |
 | Dinesh | Builder | `bots/dinesh` |
 | Gilfoyle | Checker (one check per PR) and weekly security | `bots/gilfoyle` |
-| Big Head | QA (the older review/QA flow; idle in the lean flow) | `bots/big-head` |
 | Laurie | Ship, release, digest, medic, pipeline improver | `bots/laurie` |
 | Jared | Dev ↔ marketing liaison | `bots/jared` |
 
@@ -111,13 +109,29 @@ so you create them once.
    The bot names and Monica's folder (`monicai`) must match what `orca bot list` shows. Other
    factory scripts and the station table refer to bots by name.
 3. For each bot that runs on Claude, copy [`bots/claude-settings.json`](../bots/claude-settings.json)
-   to `<bot home>/.claude/settings.json` and edit it. Every model call of a run starts by loading the
+   to `<bot home>/.claude/settings.json` and edit it. Erlich gets
+   [`bots/erlich/claude-settings.json`](../bots/erlich/claude-settings.json) instead: the same, but it allows the `Artifact` tool that
+   Claude Design needs. Every model call of a run starts by loading the
    bot's plugins, MCP tools, skills, CLAUDE.md files and memory, and then re-reads all of it on every
    later call, so whatever a station never uses is paid for many times per run. The template turns
    plugins off (list yours), denies the subagents, tools and MCP servers a station never needs (keep
    `Explore`, which RUN.md uses), excludes your personal `CLAUDE.md` (put its real path), turns off auto
    memory and Claude in Chrome, sends subagents to Haiku, caps tool output, and compacts long sessions
    at about 167k tokens (the 200k setting minus the 33k Claude Code keeps free). The plugin and MCP names in it are examples.
+
+**Coming from a version before 0.11.0?** Gavin and Big Head are no longer in the team: Erlich does the whole design, Gilfoyle tests the app
+in the check. An update sends their work and your own stations that name them to those two, and touches nothing of theirs in Orca.
+Pause both bots in Orca, so that nobody hands them work. Paused, they keep everything: their chats, and their soul, notes and memory in
+`~/.orca/bots/gavin` and `~/.orca/bots/big-head`. Copy those folders first if you want to delete a bot. Your own lines for them in
+`factory/local/souls/` and `factory/local/roles/` (`design-lead.md`, `qa.md`) stay there and are no longer read: move what you still want to
+`erlich.md`, `gilfoyle.md`, `designer.md` or `checker.md`. `update.sh --rollback` brings the old team back; unpause the bots then.
+
+If you edited Erlich's `.claude/settings.json`, the update keeps it: take `"Artifact"` out of `permissions.deny` yourself, or Erlich cannot
+open Claude Design.
+
+**Images.** Erlich can make up to `FACTORY_IMAGES` (3) images per issue with `imagine.sh`. It uses Codex on this Mac, signed in with your
+account, and counts against that account's limit. `FACTORY_IMAGE_CMD` names another command, `FACTORY_IMAGES=0` turns it off. Without a
+tool the design goes on without images.
 
 ## 5. Choose the models
 

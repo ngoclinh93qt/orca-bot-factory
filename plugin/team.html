@@ -393,7 +393,7 @@
     if (section.startsWith('builder')) return 'build'
     if (['checker', 'reviewer', 'qa', 'qa-mouse'].includes(section)) return 'check'
     if (section === 'shipper') return 'ship'
-    if (['navigator', 'triage', 'stuck', 'architect', 'designer', 'design-lead'].includes(section)) return 'plan'
+    if (['navigator', 'triage', 'stuck', 'architect', 'designer'].includes(section)) return 'plan'
     return 'ops'
   }
   function columnOf(r) {

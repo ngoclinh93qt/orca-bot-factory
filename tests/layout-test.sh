@@ -78,10 +78,13 @@ check "...and only the change is mine" "check	effort=medium" "$(grep -v '^#' "$f
 echo '# mine' >>"$f/bin/brief.sh"; sed -i '' 's/local\.py/lcl.py/g' "$f/bin/brief.sh"; echo 'Another rule.' >>"$f/PLAYBOOK.md"; "$here/install.sh" "$d" >/dev/null
 has "an old brief.sh kept: the playbook it reads has my text" "Another rule." "$(cat "$f/PLAYBOOK.md")"
 # moved.tsv: a station or bot with a new name takes your changes along.
-F="$T/mv"; mkdir -p "$F/local"; cp "$here/lines/dev/stations.tsv" "$F/"; printf 'station\told-check\tcheck\nbot\tGavin\tErlich\n' >"$F/moved.tsv"
-printf 'old-check\teffort=low\tbot=Gavin\nmine\tbot=Gavin\tchain=opus:opus\tcron=0 1 * * *\tsection=qa\neffort-only\teffort=low\n' >"$F/local/stations.tsv"
+F="$T/mv"; mkdir -p "$F/local"; cp "$here/lines/dev/stations.tsv" "$F/"; printf 'station\told-check\tcheck\nbot\tOld Name\tErlich\n' >"$F/moved.tsv"
+printf 'old-check\teffort=low\tbot=Old Name\nmine\tbot=Old Name\tchain=opus:opus\tcron=0 1 * * *\tsection=qa\neffort-only\teffort=low\n' >"$F/local/stations.tsv"
 t="$(python3 -I "$here/engine/bin/local.py" -F "$F" stations)"
 check "moved.tsv: a renamed station and bot" "Erlich low" "$(awk -F'\t' '$1=="check"{print $2, $5}' <<<"$t")"
 check "moved.tsv: your own station's bot too" Erlich "$(awk -F'\t' '$1=="mine"{print $2}' <<<"$t")"
+cp "$here/lines/dev/moved.tsv" "$F/"; printf 'mine\tbot=Big Head\tchain=opus:opus\tcron=0 1 * * *\tsection=checker\ntriage\tbot=Gavin\n' >"$F/local/stations.tsv"
+t2="$(python3 -I "$here/engine/bin/local.py" -F "$F" stations)"
+check "a station of mine on a bot the team dropped (0.11.0)" "Gilfoyle Erlich" "$(awk -F'\t' '$1=="mine"{a=$2} $1=="triage"{b=$2} END{print a, b}' <<<"$t2")"
 check "a change for a station that is gone is no station" "" "$(grep effort-only <<<"$t")"
 done_

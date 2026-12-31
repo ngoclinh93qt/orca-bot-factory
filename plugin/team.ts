@@ -41,7 +41,7 @@ export function stageOf(section: string): Stage {
   if (section.startsWith('builder')) return 'Build'
   if (section === 'checker' || section === 'reviewer' || section === 'qa' || section === 'qa-mouse') return 'Check'
   if (section === 'shipper') return 'Ship'
-  if (['navigator', 'triage', 'stuck', 'architect', 'designer', 'design-lead'].includes(section)) return 'Plan'
+  if (['navigator', 'triage', 'stuck', 'architect', 'designer'].includes(section)) return 'Plan'
   return 'Ops'
 }
 
@@ -206,7 +206,7 @@ export function columnOf(board: Pick<Board, 'columns' | 'place'>, key: string, s
   return ids.includes(s) ? s : ids[0] ?? ''
 }
 
-/** A folder name for a bot (`Big Head` → `big-head`). */
+/** A folder name for a bot (`Two Words` → `two-words`). */
 export const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'bot'
 
 /** Problems with a board: names and ids present and unique, colors known, places pointing at columns. */
