@@ -10,7 +10,7 @@ import {
   saveTeam, setBotModel, setPaused, startJob, stateDir, takeFocus, teamNames, teamView, updateReady, writeFactoryFile, type ChatModel, type Editable, type Env, type Job, type JobKind, type RepoInfo
 } from './core'
 import { backTo, DAY, gitSource, localNews, newestRelease, newsBetween, newsList, shouldTell, unfinished, updatePlugin, type Choice, type News, type Notice } from './release'
-import { closeChats, nowView, openFor } from './now'
+import { closeChats, factsOf, nowView, openFor, openSeen } from './now'
 import { listNeeds, messages, needsOf, readBoard, type RepoNeeds } from './notify'
 
 const KINDS: JobKind[] = ['install', 'update', 'preview', 'back', 'tests', 'github', 'golive']
@@ -332,17 +332,23 @@ export function activateWith(orca: OrcaWorkerApi, env: Env, firstLookMs = FIRST_
   orca.panels.handle('now.get', async ({ repo, query }) => {
     const pick = typeof repo === 'string' && repo ? repo : await orca.storage.get(LAST_REPO)
     if (typeof pick !== 'string' || !pick) return null
-    const info = await repoArg(pick)
+    const info = await factsOf(pick)
+    if (!info.ok) throw bad(info.problem ?? 'not a usable repository')
     return info.installed ? nowView(env, info.path, typeof query === 'string' ? query.trim().slice(0, 80) : '') : null
   })
 
   orca.panels.handle('chat.open', async ({ repo, bot, thread, task }) => {
-    const info = await repoArg(repo)
-    if (!info.installed) throw bad('install the factory first')
     if (typeof bot !== 'string' || !bot) throw bad('name a bot')
     if (thread !== undefined && typeof thread !== 'string') throw bad('name a thread')
     if (task !== undefined && !Number.isInteger(task)) throw bad('name a task by its number')
-    return openFor(env, info.path, { bot, ...(thread ? { thread } : {}), ...(task !== undefined ? { task } : {}) })
+    const want = { bot, ...(thread ? { thread } : {}), ...(task !== undefined ? { task } : {}) }
+    const quick = typeof repo === 'string' ? await openSeen(env, repo, want) : null
+    if (quick) return quick
+    if (typeof repo !== 'string' || !repo) throw bad('choose a repository')
+    const info = await factsOf(repo)
+    if (!info.ok) throw bad(info.problem ?? 'not a usable repository')
+    if (!info.installed) throw bad('install the factory first')
+    return openFor(env, info.path, want)
   })
 
   orca.panels.handle('chat.close', async ({ repo, chats }) => {

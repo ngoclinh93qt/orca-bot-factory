@@ -275,7 +275,8 @@ async function readThreads(env: Env, repo: string, bots: string[], log: RunLine[
   const lists = await Promise.all(bots.map(async (b) => [b, await chatsOf(env, b, all)] as const))
   // The main chats that answer someone right now.
   const home = new Set(lists.filter(([, l]) => l?.some((c) => c.home && c.lastTurn?.state === 'open' && now - c.lastActivityAt < QUIET_MS)).map(([b]) => b))
-  return { orca: lists.some(([, l]) => l !== null), home, threads: lists.flatMap(([b, l]) => (l ?? []).flatMap((c) => threadOf(c, b, repo, log, now) ?? [])).sort(byNeed) }
+  const homes = new Map(lists.flatMap(([b, l]) => (l ?? []).filter((c) => c.home).map((c) => [b, c.id] as const)))
+  return { orca: lists.some(([, l]) => l !== null), home, homes, threads: lists.flatMap(([b, l]) => (l ?? []).flatMap((c) => threadOf(c, b, repo, log, now) ?? [])).sort(byNeed) }
 }
 
 /** The milestone being worked on: the dated one that is due first and still has open issues. */
@@ -284,13 +285,30 @@ export function currentMilestone(list: Record<string, unknown>[]): NowView['mile
   return m ? { title: ONE_LINE(m.title, 120), open: Number(m.open), closed: Number(m.closed) || 0, due: String(m.due), late: Boolean(m.late) } : null
 }
 
+/** What `git` says about the repository, asked again after a minute: the view is read every 20 seconds and needs only its name and base. */
+const facts = new Map<string, { at: number; info: ReturnType<typeof repoInfo> }>()
+export function factsOf(repo: string): ReturnType<typeof repoInfo> {
+  const had = facts.get(repo)
+  if (had && Date.now() - had.at < MIN) return had.info
+  const info = repoInfo(repo)
+  facts.set(repo, { at: Date.now(), info })
+  // Only a good answer is kept.
+  void info.then((i) => { if (!i.ok || !i.installed) facts.delete(repo) }, () => facts.delete(repo))
+  return info
+}
+
+/** What the panel last showed of each repository, so a press opens the chat at once instead of reading everything again. */
+type Seen = { at: number; homes: Map<string, string>; bots: BotNow[]; threads: Thread[]; refs: Map<number, number[]> }
+const seen = new Map<string, Seen>()
+const SEEN_MS = 2 * MIN
+
 export async function nowView(env: Env, repo: string, query = '', now = Date.now()): Promise<NowView> {
-  const [info, state, tv] = await Promise.all([repoInfo(repo), stateDir(repo), teamView(env, repo)])
+  const [info, state, tv] = await Promise.all([factsOf(repo), stateDir(repo), teamView(env, repo)])
   const log = state ? readLog(state) : []
   const names = tv.board.bots.map((b) => b.name)
   const states = botStates(env, repo, tv.board.bots)
   const inOrca = states.filter((b) => b.home).map((b) => b.name)
-  const { orca, home, threads } = await readThreads(env, repo, inOrca, log, now, Boolean(query))
+  const { orca, home, homes, threads } = await readThreads(env, repo, inOrca, log, now, Boolean(query))
   let raw: string | null = null
   try {
     raw = state ? fs.readFileSync(path.join(state, 'board.json'), 'utf8') : null
@@ -321,6 +339,7 @@ export async function nowView(env: Env, repo: string, query = '', now = Date.now
       open: mine.length, working, talks: mine.filter((t) => !t.run && t.state !== 'done').slice(0, 3)
     }
   })
+  if (orca) seen.set(repo, { at: Date.now(), homes, bots, threads, refs: new Map((b?.tasks ?? []).map((t) => [t.number, t.pr ? [t.number, t.pr] : [t.number]])) })
   const q = query.toLowerCase()
   const found = q ? threads.filter((t) => `${t.title} ${t.bot} ${t.said} ${t.task === null ? '' : `#${t.task}`}`.toLowerCase().includes(q)) : threads
   let done = 0
@@ -348,6 +367,32 @@ async function openChat(env: Env, bot: string, id: string, detail: string): Prom
     /* not an answer from Orca */
   }
   return { opened: false, detail: `Orca could not open it: ${why || 'no answer. Is Orca running, and up to date?'}` }
+}
+
+/** The chat about a task to open: the one at work, else an open one, else the newest. */
+const bestFor = (threads: Thread[], bot: string, refs: number[]) =>
+  threads.filter((t) => t.bot === bot && t.task !== null && refs.includes(t.task)).sort((a, b) => Number(b.state === 'working') - Number(a.state === 'working') || Number(a.closed) - Number(b.closed) || b.at - a.at)[0]
+
+/** Opens what the panel shows without reading anything first. Null: not known here, or Orca refused; then openFor() looks properly. */
+export async function openSeen(env: Env, repo: string, want: { bot: string; thread?: string; task?: number }): Promise<Opened | null> {
+  const s = seen.get(repo)
+  const bot = s?.bots.find((b) => b.name === want.bot)
+  if (!s || !bot?.inOrca || Date.now() - s.at > SEEN_MS) return null
+  const go = async (id: string | undefined, detail: string) => {
+    const r = id ? await openChat(env, bot.name, id, detail) : null
+    return r?.opened ? r : null
+  }
+  if (want.thread) {
+    const t = s.threads.find((x) => x.id === want.thread && x.bot === bot.name)
+    return go(t?.id, `Opened in Orca${t?.closed ? ' again' : ''}.`)
+  }
+  if (want.task !== undefined) {
+    const t = bestFor(s.threads, bot.name, s.refs.get(want.task) ?? [want.task])
+    return t && !t.closed ? go(t.id, 'Opened in Orca.') : null
+  }
+  const working = bot.coordinator ? [] : bot.working
+  if (working.length > 1) return { opened: false, detail: `${bot.name} works on ${working.length} things now. Which one?`, choose: working }
+  return working.length ? go(working[0].id, 'Opened in Orca.') : go(s.homes.get(bot.name), `Opened ${bot.name}'s main chat.`)
 }
 
 /** The main chat of a bot. */
@@ -382,8 +427,8 @@ export async function openFor(env: Env, repo: string, want: { bot: string; threa
     } catch {
       /* no board: the number alone */
     }
-    const mine = threads.filter((t) => t.task !== null && refs.includes(t.task)).sort((a, b) => Number(b.state === 'working') - Number(a.state === 'working') || b.at - a.at)
-    return mine[0] ? openChat(env, bot.name, mine[0].id, 'Opened in Orca.') : openHome(env, bot.name, `No chat of ${bot.name} about #${want.task} is on record, so this is ${bot.name}'s main chat.`)
+    const best = bestFor(threads, bot.name, refs)
+    return best ? openChat(env, bot.name, best.id, 'Opened in Orca.') : openHome(env, bot.name, `No chat of ${bot.name} about #${want.task} is on record, so this is ${bot.name}'s main chat.`)
   }
   const working = bot.coordinator ? [] : threads.filter((t) => t.state === 'working')
   if (working.length > 1) return { opened: false, detail: `${bot.name} works on ${working.length} things now. Which one?`, choose: working }

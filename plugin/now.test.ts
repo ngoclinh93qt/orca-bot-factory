@@ -134,6 +134,38 @@ test('a press opens the right chat of the right bot', async () => {
   }
 })
 
+test('a press on what the panel shows opens it without reading the chats again', async () => {
+  const now = Date.now()
+  const t = (o: Partial<Chat>) => chat({ lastActivityAt: now - H, ...o })
+  const m = await machine({
+    Dinesh: [t({ id: 'home', title: 'Home', home: true }), t({ id: 'a', title: 'Fix #12', lastTurn: { state: 'open' }, lastActivityAt: now }), t({ id: 'old', title: 'Fix #20', closed: true }), t({ id: 'gone', title: 'Fix #22' })],
+    Laurie: [t({ id: 'lhome', title: 'Home', home: true })]
+  })
+  try {
+    const press = async (want: object) => { const n = m.calls().length; const r = (await m.worker.request('chat.open', { repo: m.repo, ...want } as never)) as { opened: boolean; detail: string }; return [r.opened, m.calls().slice(n).join('|')] }
+    const lists = path.join(m.root, 'lists')
+    const real = fs.readFileSync(m.env.orca, 'utf8')
+    fs.writeFileSync(m.env.orca, real.replace("else out({ ok: true, result: { chats:", `else if (!fs.appendFileSync(${JSON.stringify(lists)}, 'x')) out({ ok: true, result: { chats:`))
+    const listed = () => (fs.existsSync(lists) ? fs.readFileSync(lists, 'utf8').length : 0)
+    await m.worker.request('now.get', { repo: m.repo })
+    const n = listed()
+    assert.ok(n > 0)
+    assert.deepEqual(await press({ bot: 'Dinesh', thread: 'a' }), [true, 'open a --bot Dinesh --focus --json'])
+    assert.deepEqual(await press({ bot: 'Dinesh', task: 12 }), [true, 'open a --bot Dinesh --focus --json'])
+    assert.deepEqual(await press({ bot: 'Dinesh' }), [true, 'open a --bot Dinesh --focus --json'])
+    assert.deepEqual(await press({ bot: 'Laurie' }), [true, 'open lhome --bot Laurie --focus --json'])
+    assert.equal(listed(), n)
+    // Not on screen (closed): it is looked up. Of another bot, or gone since: nothing else opens.
+    assert.deepEqual(await press({ bot: 'Dinesh', task: 20 }), [true, 'open old --bot Dinesh --focus --json'])
+    assert.ok(listed() > n)
+    assert.deepEqual(await press({ bot: 'Laurie', thread: 'a' }), [false, ''])
+    fs.writeFileSync(path.join(m.root, 'chats.json'), JSON.stringify({ Dinesh: [t({ id: 'home', title: 'Home', home: true })] }))
+    assert.deepEqual(await press({ bot: 'Dinesh', thread: 'gone' }), [false, 'open gone --bot Dinesh --focus --json'])
+  } finally {
+    await m.end()
+  }
+})
+
 test('closing leaves talks, running work and what Orca keeps; the view counts what is left', async () => {
   const now = Date.now()
   const run = (id: string, o: Partial<Chat> = {}) => chat({ id, title: 'app · Build · 30/12 11:00 run 1', lastActivityAt: now - 3 * H, ...o })

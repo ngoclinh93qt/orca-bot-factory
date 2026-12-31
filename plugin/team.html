@@ -1266,7 +1266,7 @@
     let typed = 0
     $('find').addEventListener('input', (ev) => { N.q = ev.target.value.trim(); clearTimeout(typed); typed = setTimeout(read, 250) })
     addEventListener('resize', () => { if (N.tab === 'map') wires() })
-    setInterval(() => { if (!document.hidden && N.tab !== 'stations' && !N.busy) read() }, 20000)
+    setInterval(() => { if (!document.hidden && N.tab !== 'stations' && !N.busy && !N.loading) read() }, 20000)
     document.addEventListener('visibilitychange', () => { if (!document.hidden && N.tab !== 'stations') read() })
     // The repository picker and "show this bot" from another plugin belong to the Stations code; follow them.
     window.nowLoaded = () => {
