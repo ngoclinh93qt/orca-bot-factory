@@ -26,15 +26,16 @@ The `orca` command ships inside the app: `/Applications/Orca.app/Contents/Resour
 1. Get the source: `git clone https://github.com/ngoclinh93qt/orca-bot-factory ~/orca-bot-factory`, or
    `git -C ~/orca-bot-factory pull` if it is already there.
 2. `~/orca-bot-factory/install.sh --line dev <repo>`. It fills `FACTORY_REPO`, `FACTORY_OWNER`, `FACTORY_BASE` and
-   `FACTORY_MAIN_CHECKOUT` in a new `factory/config.sh`.
-3. Go through `factory/config.sh` with the owner. Ask about `FACTORY_TZ` (the time zone of the schedule),
+   `FACTORY_MAIN_CHECKOUT` in a new `factory/local/config.sh`. Everything else in `factory/` is the default and is replaced by
+   updates: the owner's changes go in `factory/local/` (its README.md lists the files), never in a default file.
+3. Go through `factory/config.sh` with the owner and write what differs to `factory/local/config.sh`. Ask about `FACTORY_TZ` (the time zone of the schedule),
    `FACTORY_CHAT_LANGUAGE`, and, for dev, `FACTORY_SHARED_TARGET`: `target` for Rust, empty otherwise.
-4. Go through `factory/stations.tsv` with the owner: which bot runs each station, which models (the `chain`
+4. Go through `factory/stations.tsv` with the owner and write changes to `factory/local/stations.tsv`: which bot runs each station, which models (the `chain`
    column, `label:model` in order of preference), and the hours. Remove the `codex:` entries if Codex is not
    signed in. Remove the stations they do not want.
 5. Dev line only: the repo needs `tools/dev/verify.sh` (build and test, non-zero on failure; `gate.sh` runs it
    instead of CI), an `AGENTS.md` at the root, and `.github/ISSUE_TEMPLATE/factory.md`.
-6. Run the tests: `for t in factory/tests/*-test.sh; do bash "$t" >/dev/null || echo "FAILED $t"; done`.
+6. Run the tests: `factory/tests/run.sh`.
 7. `gh auth refresh -s project && factory/bin/setup-github.sh`.
 8. Bots: every bot named in `stations.tsv` must exist in Orca (`orca bot list`). The owner creates missing ones;
    their souls are in `~/orca-bot-factory/bots/<name>/SOUL.md`, and `bots/claude-settings.json` is the template
@@ -44,11 +45,14 @@ The `orca` command ships inside the app: `/Applications/Orca.app/Contents/Resour
 10. `factory/bin/setup-bots.sh`, then `orca automations list` shows `<project> · Nhịp` and `Watch: <project> Nhịp switched off`.
 
 Update later with `update.sh <repo>`: it commits the new version of `factory/` to `origin/<base>` (a pull request when the push
-is refused) and refreshes the scheduler. It keeps `config.sh` and every line file the owner edited, and names them.
+is refused) and refreshes the scheduler. It waits for running work, keeps `factory/local/`, and takes itself back when a step fails.
+Run `--check` first and show the owner what it says; `--rollback` returns to the version before. `reset.sh --list <repo>` shows what
+the owner changed, `reset.sh <item> <repo>` returns one item to the default, `--undo` takes that back.
 
 ## Change a station
 
-Edit the station's row in `factory/stations.tsv`. The columns are separated by tabs:
+Add a line to `factory/local/stations.tsv`: `<key>` TAB `<column>=<value>` TAB …, only the columns that change, or `<key>` TAB `off`.
+The defaults are the rows of `factory/stations.tsv`. Its columns are separated by tabs:
 `key bot name chain effort cron grace precheck section task`.
 
 - `precheck` is a script in `factory/bin`. Exit 0 means there is work. `solo.sh <other key> <precheck…>` keeps two

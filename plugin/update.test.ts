@@ -7,7 +7,12 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { git, makeMachine, SRC } from './fixture'
 import { olderThan, pluginVersion } from './core'
 import type { Job } from './core'
+import type { Overview } from './protocol'
+import { backTo, DAY, gitSource, newsBetween, newsList, shouldTell, unfinished } from './release'
 import { activateWith } from './worker'
+
+// The factory's own tests run in test.sh; here they would run once per update.
+process.env.UPDATE_TESTS = ''
 
 /** The fixture's repo with a real (local) origin and a factory from an older version on its main. */
 function liveRepo() {
@@ -17,13 +22,14 @@ function liveRepo() {
   git(m.repo, 'config', 'user.name', 't')
   git(m.repo, 'config', 'user.email', 't@t')
   git(m.repo, 'remote', 'set-url', 'origin', bare)
-  execFileSync('bash', [path.join(SRC, 'install.sh'), m.repo], { stdio: 'pipe' })
+  // 0.5.0 as it was released, installed as its owner did; origin still reads like GitHub then.
+  const old = path.join(m.root, 'v0.5.0')
+  fs.mkdirSync(old)
+  execFileSync('bash', ['-c', 'git -C "$1" archive v0.5.0 | tar -x -C "$2"', '_', SRC, old])
+  git(m.repo, 'remote', 'set-url', 'origin', 'https://github.com/acme/app.git')
+  execFileSync('bash', [path.join(old, 'install.sh'), m.repo], { stdio: 'pipe' })
+  git(m.repo, 'remote', 'set-url', 'origin', bare)
   const f = (p: string) => path.join(m.repo, 'factory', p)
-  // As 0.5.0 left it: no version line, no record; an old script and an old playbook.
-  fs.writeFileSync(f('.factory-version'), 'engine abc\nline dev\n')
-  fs.rmSync(f('.factory-files'))
-  fs.writeFileSync(f('bin/nhip-watch.sh'), '#!/bin/sh\n# old\n')
-  fs.writeFileSync(f('PLAYBOOK.md'), git(SRC, 'show', 'v0.4.0:lines/dev/PLAYBOOK.md') + '\n')
   fs.appendFileSync(f('stations.tsv'), '# my note\n')
   git(m.repo, 'add', '-A')
   git(m.repo, 'commit', '-q', '-m', 'factory')
@@ -48,10 +54,11 @@ test('update.sh puts the new version on main, keeps edited files, replaces unedi
     fs.writeFileSync(path.join(m.repo, 'mine.txt'), 'not committed')
     const r = m.update()
     assert.equal(r.code, 0, r.out)
-    assert.equal(m.onMain('bin/nhip-watch.sh'), src('engine/bin/nhip-watch.sh'))
+    assert.equal(m.onMain('bin/tick.sh'), src('engine/bin/tick.sh'))
     assert.equal(m.onMain('PLAYBOOK.md'), src('lines/dev/PLAYBOOK.md'))
-    assert.ok(m.onMain('stations.tsv').endsWith('# my note'))
-    assert.match(r.out, /Kept because you edited them[^]*factory\/stations\.tsv/)
+    assert.equal(m.onMain('stations.tsv'), src('lines/dev/stations.tsv'))
+    assert.ok(m.onMain('local/stations.tsv').endsWith('# my note'))
+    assert.match(r.out, /Your edits, moved to factory\/local\/[^]*factory\/stations\.tsv/)
     assert.ok(!/factory\/PLAYBOOK\.md/.test(r.out))
     assert.match(m.onMain('.factory-version'), new RegExp(`^version ${version.replaceAll('.', '\\.')}$`, 'm'))
     assert.ok(git(m.bare, 'show', '--name-only', '--format=', 'main').split('\n').every((p) => p.startsWith('factory/')))
@@ -79,7 +86,8 @@ test('update.sh puts the new version on main, keeps edited files, replaces unedi
     git(m.repo, 'push', '-q', 'origin', 'main')
     fs.appendFileSync(m.f('RUN.md'), 'local\n')
     assert.equal(m.update().code, 0)
-    assert.ok(m.onMain('PLAYBOOK.md').endsWith('my rule'))
+    assert.ok(m.onMain('local/PLAYBOOK.md').endsWith('my rule'))
+    assert.equal(m.onMain('PLAYBOOK.md'), src('lines/dev/PLAYBOOK.md'))
     assert.ok(fs.readFileSync(m.f('RUN.md'), 'utf8').endsWith('local\n'))
   } finally {
     fs.rmSync(m.root, { recursive: true, force: true })
@@ -116,22 +124,73 @@ test('the worker tells once that an update is ready, and does it by itself where
     await until(() => shown().length > 0)
     assert.deepEqual(shown(), [`app: factory ${version} is ready`])
     assert.equal(git(m.bare, 'rev-parse', 'main'), head)
-    const o = (await worker.request('overview.get', { repo: m.repo })) as { update: object }
-    assert.deepEqual(o.update, { version, ready: true, auto: false })
+    const o = (await worker.request('overview.get', { repo: m.repo })) as Overview
+    assert.deepEqual([o.update.version, o.update.ready, o.update.choice, o.update.back], [version, true, 'tell', null])
+    assert.equal(o.update.news[0].version, version)
     await worker.deactivate()
     worker = await start()
     await new Promise((r) => setTimeout(r, 1500))
     assert.equal(shown().length, 1)
 
-    assert.deepEqual(await worker.request('update.auto', { repo: m.repo, on: true }), { auto: true })
+    // By itself only when it touches nothing the owner changed: here it does, so it stops and says so. A press goes on.
+    assert.deepEqual(await worker.request('update.choose', { repo: m.repo, choice: 'auto' }), { choice: 'auto' })
     await until(() => shown().length > 1)
-    assert.equal(shown()[1], `app: factory updated to ${version}`, worker.posts.map((p) => (p.payload as Job).out).at(-1))
+    assert.equal(shown()[1], `app: factory ${version} needs you to look`, worker.posts.map((p) => (p.payload as Job).out).at(-1))
+    assert.equal(git(m.bare, 'rev-parse', 'main'), head)
+    await worker.request('update.start', { repo: m.repo })
+    await until(() => shown().length > 2)
+    assert.equal(shown()[2], `app: factory updated to ${version}`, worker.posts.map((p) => (p.payload as Job).out).at(-1))
     assert.ok(m.onMain('.factory-version').includes(`version ${version}`))
-    const after = (await worker.request('overview.get', { repo: m.repo })) as { update: object }
-    assert.deepEqual(after.update, { version, ready: false, auto: true })
+    const after = (await worker.request('overview.get', { repo: m.repo })) as Overview
+    assert.deepEqual([after.update.ready, after.update.choice, after.update.back, after.update.waiting], [false, 'auto', 'the version before', ''])
     assert.deepEqual(worker.refusals, [])
   } finally {
     await worker.deactivate()
+    fs.rmSync(m.root, { recursive: true, force: true })
+  }
+})
+
+test('tells a version once, again tomorrow when asked, a security fix once more after three days, and never one skipped', () => {
+  const now = 100 * DAY
+  const at = (n: object, security = false, t = now) => shouldTell({ version: '1.0.0', toldAt: now, ...n }, '1.0.0', security, t)
+  assert.equal(shouldTell(undefined, '1.0.0', false, now), true)
+  assert.equal(shouldTell({ version: '0.9.0', toldAt: now, skipped: true }, '1.0.0', false, now), true)
+  assert.deepEqual([at({}), at({}, false, now + 9 * DAY)], [false, false])
+  assert.deepEqual([at({ remindAt: now + DAY }), at({ remindAt: now + DAY }, false, now + DAY)], [false, true])
+  assert.deepEqual([at({}, true, now + 2 * DAY), at({}, true, now + 3 * DAY), at({ again: true }, true, now + 9 * DAY), at({ skipped: true }, true, now + 9 * DAY)], [false, true, false, false])
+})
+
+test('reads the news between two versions, the install source, a cut-off update and the way back', () => {
+  const m = makeMachine()
+  try {
+    const news = newsList([{ version: '0.8.0', summary: 'b', security: true }, { version: '0.10.0', summary: 'c' }, { version: 'x', summary: 'd' }, { version: '0.7.0', summary: 'a' }])
+    assert.deepEqual(newsBetween(news, '0.7.0', '0.10.0').map((n) => n.version), ['0.10.0', '0.8.0'])
+    assert.deepEqual(newsBetween(news, '', '0.8.0').map((n) => n.version), ['0.8.0', '0.7.0'])
+
+    const at = path.join(m.root, 'plugins', 'acme.bot-factory', 'abc')
+    fs.mkdirSync(at, { recursive: true })
+    const lock = (source: object) => fs.writeFileSync(path.join(m.root, 'plugins', 'plugins.lock.json'), JSON.stringify({ plugins: { 'acme.bot-factory': { source } } }))
+    lock({ kind: 'git', url: 'https://github.com/acme/orca-bot-factory' })
+    assert.deepEqual(gitSource({ ...m.env, src: at }), { key: 'acme.bot-factory', slug: 'acme/orca-bot-factory' })
+    lock({ kind: 'catalog' })
+    assert.equal(gitSource({ ...m.env, src: at }), null)
+    assert.equal(gitSource(m.env), null)
+
+    const state = path.join(m.root, 'state')
+    assert.deepEqual([unfinished(state), backTo(state, '0.8.0')], [null, null])
+    fs.mkdirSync(path.join(state, 'update'), { recursive: true })
+    fs.writeFileSync(path.join(state, 'update', 'journal'), 'kind update\nbackup /x y\nversion 0.8.0\nstep push\n')
+    const { at: when, ...left } = unfinished(state)!
+    assert.deepEqual(left, { kind: 'update', version: '0.8.0', step: 'push' })
+    assert.ok(Date.now() - when < 60_000)
+    for (const [d, info] of [['1-update', 'kind update\nfrom 0.6.0\nto 0.7.0\n'], ['2-update', 'kind update\nfrom 0.7.0\nto 0.8.0\n'], ['3-reset', 'kind reset\nfrom 0.8.0\nto 0.8.0\n']] as const) {
+      fs.mkdirSync(path.join(state, 'backups', d), { recursive: true })
+      fs.writeFileSync(path.join(state, 'backups', d, 'info'), info)
+    }
+    assert.deepEqual([backTo(state, '0.8.0'), backTo(state, '0.9.0')], ['0.7.0', null])
+    fs.writeFileSync(path.join(state, 'backups', '2-update', 'taken-back'), '')
+    assert.equal(backTo(state, '0.7.0'), '0.6.0')
+  } finally {
     fs.rmSync(m.root, { recursive: true, force: true })
   }
 })

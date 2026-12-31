@@ -1,0 +1,6 @@
+[
+  { "version": "0.8.0", "summary": "Updates keep everything you changed, can be previewed and taken back, and wait for running work to finish." },
+  { "version": "0.7.0", "summary": "Builders can finish one milestone before they start the next (off by default)." },
+  { "version": "0.6.0", "summary": "One button updates the running factory." },
+  { "version": "0.5.0", "summary": "You are told when the scheduler was switched off." }
+]

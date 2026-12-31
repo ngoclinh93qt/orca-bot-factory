@@ -2,7 +2,8 @@
 // factory into it, edit its config, bring the bot team up and start or pause the scheduler.
 // Commands run the factory's own scripts (install.sh, factory/bin/*.sh) and the orca CLI; nothing here
 // talks to the network itself. Tests point `Env` at a made-up home and a fake orca.
-import { execFile, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -172,8 +173,37 @@ export function lines(env: Env): string[] {
 export const EDITABLE = ['config.sh', 'stations.tsv'] as const
 export type Editable = (typeof EDITABLE)[number]
 
+/** Since 0.8.0 factory/ is the default and what the owner changed is in factory/local/; factory/bin/local.py lays one over the other. */
+const loader = (repo: string) => path.join(repo, 'factory', 'bin', 'local.py')
+/** Whether the scheduler here lays them together; an older tick.sh the owner keeps reads only factory/stations.tsv. */
+const hasLocal = (repo: string) => fs.existsSync(loader(repo)) && Boolean(read(path.join(repo, 'factory', 'bin', 'tick.sh'))?.includes('local.py'))
+const hasLocalConfig = (repo: string) => Boolean(read(path.join(repo, 'factory', 'config.sh'))?.includes('local/config.sh'))
+const python = (args: string[], input?: string) => execFileSync('python3', ['-I', ...args], { input, encoding: 'utf8', timeout: 30_000, env: { ...process.env, PATH }, stdio: ['pipe', 'pipe', 'pipe'] })
+
+/** The text the owner works on: the station table that runs (default and own changes together), and their own config.sh. */
 export function readFactoryFile(repo: string, name: Editable): string | null {
-  return read(path.join(repo, 'factory', name))
+  if (name === 'config.sh' ? !hasLocalConfig(repo) : !hasLocal(repo)) return read(path.join(repo, 'factory', name))
+  if (name === 'config.sh') return read(path.join(repo, 'factory', 'local', 'config.sh')) ?? '# Your settings: only what differs from factory/config.sh, one NAME=value per line.\n'
+  try {
+    return python([loader(repo), 'stations'])
+  } catch {
+    return read(path.join(repo, 'factory', name)) // a local/stations.tsv that cannot be read; the scheduler says so too
+  }
+}
+
+function put(file: string, text: string): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file + '.tmp', text)
+  fs.renameSync(file + '.tmp', file)
+}
+
+/** Writes a whole station table: as the changes to the default in factory/local/stations.tsv, or as it is in an older factory. */
+function writeStations(repo: string, table: string): void {
+  if (!hasLocal(repo)) return put(path.join(repo, 'factory', 'stations.tsv'), table)
+  const own = python([loader(repo), 'split', '-'], table)
+  const f = path.join(repo, 'factory', 'local', 'stations.tsv')
+  if (own) put(f, own)
+  else fs.rmSync(f, { force: true })
 }
 
 /** Problems with a station table: each row has 10 tab-separated columns, a known precheck, a model chain of known
@@ -199,11 +229,19 @@ export function writeFactoryFile(repo: string, name: Editable, text: string, bot
   if (!EDITABLE.includes(name)) return { ok: false, problems: ['not an editable file'] }
   const problems = name === 'stations.tsv' ? stationProblems(text, repo, bots) : []
   if (problems.length) return { ok: false, problems }
-  const f = path.join(repo, 'factory', name)
-  if (!fs.existsSync(f)) return { ok: false, problems: ['install the factory first'] }
-  fs.writeFileSync(f + '.tmp', text.endsWith('\n') ? text : text + '\n')
-  fs.renameSync(f + '.tmp', f)
-  if (name === 'stations.tsv') applyLiveSync(repo)
+  if (!fs.existsSync(path.join(repo, 'factory', name))) return { ok: false, problems: ['install the factory first'] }
+  const whole = text.endsWith('\n') ? text : text + '\n'
+  if (name === 'stations.tsv') {
+    writeStations(repo, whole)
+    applyLiveSync(repo)
+    return { ok: true, problems: [] }
+  }
+  try {
+    execFileSync('bash', ['-n'], { input: whole, stdio: ['pipe', 'pipe', 'pipe'], timeout: 10_000 })
+  } catch (e) {
+    return { ok: false, problems: [`config.sh is not valid shell: ${String((e as { stderr?: unknown }).stderr ?? e).trim().split('\n')[0]}`] }
+  }
+  put(path.join(repo, 'factory', hasLocalConfig(repo) ? 'local' : '', name), whole)
   return { ok: true, problems: [] }
 }
 
@@ -217,7 +255,8 @@ export type BotState = TeamBot & {
   id: string | null
   /** The agent it runs on in Orca (`claude`, `codex`, `omp`…), when Orca has it. */
   agent: string | null
-  soul: 'factory' | 'other' | 'none'
+  /** `old`: a soul an earlier version shipped, which an update replaces; `other`: not the factory's, or edited, which it keeps. */
+  soul: 'factory' | 'old' | 'other' | 'none'
   /** Station keys in this repo's table that run on it. */
   stations: string[]
   /** The bot the owner talks to. Follows the soul (the folder), so it holds for a renamed bot and an older team.json. */
@@ -288,10 +327,31 @@ export async function setBotModel(env: Env, name: string, model: string, effort:
   return { id, model: launch?.model ?? (m || null), effort: launch?.options?.effort ?? (effort || null), at: Date.now() }
 }
 
+/** The factory's soul for a bot, with the owner's own lines for it (factory/local/souls/<folder>.md) after it. */
+function soulFor(env: Env, folder: string, repo?: string): string {
+  const soul = read(path.join(env.src, 'bots', folder, 'SOUL.md')) ?? ''
+  const own = repo ? read(path.join(repo, 'factory', 'local', 'souls', `${folder}.md`)) : null
+  return own?.trim() ? `${soul.trimEnd()}\n\n${own.replace(/^\n+|\n+$/g, '')}\n` : soul
+}
+const sha256 = (t: string) => createHash('sha256').update(t).digest('hex')
+/** Hashes of every soul a release shipped, as `<hash> bots/<folder>/SOUL.md` (released/files.sha256). */
+const releasedSouls = (env: Env) => new Set((read(path.join(env.src, 'released', 'files.sha256')) ?? '').split('\n').filter((l) => l.endsWith('/SOUL.md')))
+/** What souls.py and Apply souls last wrote, by file: a soul that still is that is the factory's. */
+const soulMemo = (env: Env) => path.join(env.home, '.orca', 'state', 'bot-factory', 'souls.json')
+function writtenSouls(env: Env): Record<string, string> {
+  try {
+    return JSON.parse(read(soulMemo(env)) ?? '{}')
+  } catch {
+    return {}
+  }
+}
+
 export function botStates(env: Env, repo?: string, bots: TeamBot[] = team(env)): BotState[] {
   const have = orcaBots(env)
   const lead = team(env).find((b) => b.coordinator)?.folder
   const table = repo ? readFactoryFile(repo, 'stations.tsv') ?? '' : ''
+  const released = releasedSouls(env)
+  const wrote = writtenSouls(env)
   const byBot = new Map<string, string[]>()
   for (const l of table.split('\n')) {
     if (!l.trim() || l.startsWith('#')) continue
@@ -300,11 +360,11 @@ export function botStates(env: Env, repo?: string, bots: TeamBot[] = team(env)):
   }
   return bots.map((b) => {
     const home = have.get(b.name.toLowerCase()) ?? null
-    const mine = read(path.join(env.src, 'bots', b.folder, 'SOUL.md'))
     const theirs = home ? read(path.join(home, 'SOUL.md')) : null
     const file = home ? botFile(home) : null
     return {
-      ...b, home, id: file?.id ?? null, agent: file?.agent ?? null, soul: theirs === null ? 'none' : theirs === mine ? 'factory' : 'other',
+      ...b, home, id: file?.id ?? null, agent: file?.agent ?? null, soul: theirs === null ? 'none' : theirs === soulFor(env, b.folder, repo) ? 'factory'
+        : released.has(`${sha256(theirs)} bots/${b.folder}/SOUL.md`) || wrote[path.join(home!, 'SOUL.md')] === sha256(theirs) ? 'old' : 'other',
       stations: byBot.get(b.name.toLowerCase()) ?? [], coordinator: b.folder === lead, job: jobOf(b)
     }
   })
@@ -324,22 +384,29 @@ export function botPrompt(env: Env, names?: string[]): string {
   ].join('\n')
 }
 
-/** Copies the factory soul over each existing bot's SOUL.md (the old one kept once as SOUL.orig.md). */
-export function applySouls(env: Env): { applied: string[]; skipped: string[] } {
+/** Writes the factory soul for each existing bot, the owner's own lines after it. A soul that is not the factory's is kept beside it
+ *  first: SOUL.orig.md, and with a date when there is one already. */
+export function applySouls(env: Env, repo?: string): { applied: string[]; skipped: string[] } {
   const applied: string[] = []
   const skipped: string[] = []
-  for (const b of botStates(env)) {
+  const wrote = writtenSouls(env)
+  for (const b of botStates(env, repo)) {
     if (!b.home) {
       skipped.push(b.name)
       continue
     }
     if (b.soul === 'factory') continue
     const target = path.join(b.home, 'SOUL.md')
-    const keep = path.join(b.home, 'SOUL.orig.md')
-    if (fs.existsSync(target) && !fs.existsSync(keep)) fs.copyFileSync(target, keep)
-    fs.copyFileSync(path.join(env.src, 'bots', b.folder, 'SOUL.md'), target)
+    if (b.soul === 'other') {
+      const keep = path.join(b.home, 'SOUL.orig.md')
+      fs.copyFileSync(target, fs.existsSync(keep) ? path.join(b.home, `SOUL.${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}.md`) : keep)
+    }
+    const text = soulFor(env, b.folder, repo)
+    put(target, text)
+    wrote[target] = sha256(text)
     applied.push(b.name)
   }
+  if (applied.length) put(soulMemo(env), JSON.stringify(wrote, null, 1) + '\n')
   return { applied, skipped }
 }
 
@@ -384,7 +451,8 @@ export async function setPaused(repo: string, paused: boolean): Promise<void> {
 
 // ---------- long commands, streamed ----------
 
-export type JobKind = 'install' | 'update' | 'tests' | 'github' | 'golive'
+/** `auto` is an update that stops when it touches something the owner changed; `preview` changes nothing; `back` takes the last one back. */
+export type JobKind = 'install' | 'update' | 'auto' | 'preview' | 'back' | 'tests' | 'github' | 'golive'
 export type Job = { id: string; kind: JobKind; repo: string; started: number; done: boolean; code: number | null; out: string }
 
 const MAX_OUT = 200_000
@@ -396,7 +464,14 @@ export function jobCommand(env: Env, kind: JobKind, repo: string, line = 'dev'):
       return ['bash', [path.join(env.src, 'install.sh'), '--line', line, repo], repo]
     case 'update':
       return ['bash', [path.join(env.src, 'update.sh'), repo], repo]
+    case 'auto':
+      return ['bash', [path.join(env.src, 'update.sh'), '--auto', repo], repo]
+    case 'preview':
+      return ['bash', [path.join(env.src, 'update.sh'), '--check', repo], repo]
+    case 'back':
+      return ['bash', [path.join(env.src, 'update.sh'), '--rollback', repo], repo]
     case 'tests':
+      if (fs.existsSync(path.join(repo, 'factory', 'tests', 'run.sh'))) return ['bash', [path.join(repo, 'factory', 'tests', 'run.sh')], repo]
       return ['bash', ['-c', 'fail=0; for t in factory/tests/*-test.sh; do if bash "$t" >/tmp/bf-test.$$ 2>&1; then echo "ok   $(basename "$t")"; else echo "FAIL $(basename "$t")"; tail -8 /tmp/bf-test.$$ | sed "s/^/     /"; fail=1; fi; done; rm -f /tmp/bf-test.$$; exit $fail'], repo]
     case 'github':
       return ['bash', [path.join(repo, 'factory', 'bin', 'setup-github.sh')], repo]
@@ -532,7 +607,7 @@ export async function teamView(env: Env, repo: string): Promise<TeamView> {
     boardSaved: saved,
     bots: states.map((b) => ({ ...b, avatar: avatarOf(env, b.folder), rows: rows.filter((r) => r.bot.toLowerCase() === b.name.toLowerCase()) })),
     orphans: rows.filter((r) => !names.some((n) => n.toLowerCase() === r.bot.toLowerCase())),
-    limits: configValues(readFactoryFile(repo, 'config.sh') ?? '', SAFETY_KEYS),
+    limits: configValues([read(path.join(repo, 'factory', 'config.sh')), hasLocalConfig(repo) ? readFactoryFile(repo, 'config.sh') : ''].join('\n'), SAFETY_KEYS),
     hash: hashText(table),
     boardHash: text === null ? '' : hashText(text),
     problems: stationProblems(table, repo, names),
@@ -562,17 +637,15 @@ export async function changeStation(env: Env, repo: string, key: string, edit: S
   const problems = stationProblems(after, repo, names).filter((p) => !row || p.startsWith(`line ${row}:`))
   if (!diff.length) return { ok: false, problems: ['nothing changed'], diff, hash }
   if (problems.length || !apply) return { ok: !problems.length, problems, diff, hash }
-  const f = path.join(repo, 'factory', 'stations.tsv')
-  fs.writeFileSync(f + '.tmp', after)
-  fs.renameSync(f + '.tmp', f)
-  return { ok: true, problems: [], diff, hash: hashText(after), live: await applyLive(repo) }
+  writeStations(repo, after)
+  return { ok: true, problems: [], diff, hash: hashText(readFactoryFile(repo, 'stations.tsv') ?? ''), live: await applyLive(repo) }
 }
 
 export type TeamSave = { rows: RowEdit[]; board: Board; hash: string; boardHash: string }
 export type TeamChange = {
   ok: boolean
   problems: string[]
-  /** The change to factory/stations.tsv and to factory/team.json. */
+  /** The change to the station table and to factory/team.json. */
   diff: DiffLine[]
   boardDiff: DiffLine[]
   hash: string
@@ -598,7 +671,7 @@ export function boardText(board: Board, rows: RowEdit[]): string {
 }
 
 /** The whole Team board at once: the station rows (added, removed, changed), the team and the columns. Checks it all, shows the
- *  diffs, and with `apply` writes factory/stations.tsv and factory/team.json, then hands the table to the running scheduler. */
+ *  diffs, and with `apply` writes the stations (factory/local/stations.tsv) and factory/team.json, then hands the table to the running scheduler. */
 export async function saveTeam(env: Env, repo: string, input: TeamSave, apply: boolean): Promise<TeamChange> {
   const before = readFactoryFile(repo, 'stations.tsv')
   const cur = boardOf(env, repo)
@@ -642,14 +715,9 @@ export async function saveTeam(env: Env, repo: string, input: TeamSave, apply: b
   const boardHash = curBoardHash
   if (!diff.length && boardSame) return { ok: false, problems: ['nothing changed'], diff, boardDiff, hash, boardHash }
   if (problems.length || !apply) return { ok: !problems.length, problems, diff, boardDiff, hash, boardHash }
-  const write = (name: string, text: string) => {
-    const f = path.join(repo, 'factory', name)
-    fs.writeFileSync(f + '.tmp', text)
-    fs.renameSync(f + '.tmp', f)
-  }
-  if (diff.length) write('stations.tsv', after)
-  if (!boardSame) write(BOARD_FILE, nextBoard)
-  return { ok: true, problems: [], diff, boardDiff, hash: hashText(after), boardHash: boardSame ? boardHash : hashText(nextBoard), live: await applyLive(repo) }
+  if (diff.length) writeStations(repo, after)
+  if (!boardSame) put(path.join(repo, 'factory', BOARD_FILE), nextBoard)
+  return { ok: true, problems: [], diff, boardDiff, hash: hashText(readFactoryFile(repo, 'stations.tsv') ?? ''), boardHash: boardSame ? boardHash : hashText(nextBoard), live: await applyLive(repo) }
 }
 
 // ---------- handing a saved table to the running scheduler ----------
@@ -659,33 +727,59 @@ export async function saveTeam(env: Env, repo: string, input: TeamSave, apply: b
  *  (the blob it was saved over). Once main has the same table, or main's table moves on, tick.sh drops the copy. */
 export const LIVE_DIR = 'live'
 
-async function liveFiles(repo: string): Promise<{ dir: string; base: string | null; remote: string } | null> {
+async function liveFiles(repo: string): Promise<{ dir: string; base: string | null; table: string | null; remote: string } | null> {
   const st = await stateDir(repo)
   if (!st) return null
   const head = await run('git', ['-C', repo, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
   const remote = head.code ? 'origin/main' : head.out
-  const blob = await run('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', `${remote}:factory/stations.tsv`])
-  return { dir: path.join(st, LIVE_DIR), base: blob.code ? null : blob.out, remote }
+  return { dir: path.join(st, LIVE_DIR), ...(await mainTable(repo, remote)), remote }
+}
+
+/** The table main runs (its default with its factory/local/ over it, by its own local.py) and the hash tick.sh knows it by. */
+async function mainTable(repo: string, remote: string): Promise<{ base: string | null; table: string | null }> {
+  const show = (f: string) => {
+    try {
+      return execFileSync('git', ['-C', repo, 'show', `${remote}:factory/${f}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000 })
+    } catch {
+      return null
+    }
+  }
+  let table = show('stations.tsv')
+  if (table === null) return { base: null, table: null }
+  const own = show('local/stations.tsv')
+  const py = own !== null && show('bin/tick.sh')?.includes('local.py') ? show('bin/local.py') : null
+  if (own !== null && py !== null) {
+    const t = fs.mkdtempSync(path.join(os.tmpdir(), 'bf-main-'))
+    try {
+      put(path.join(t, 'stations.tsv'), table)
+      put(path.join(t, 'local', 'stations.tsv'), own)
+      put(path.join(t, 'moved.tsv'), show('moved.tsv') ?? '')
+      put(path.join(t, 'bin', 'local.py'), py)
+      table = python([path.join(t, 'bin', 'local.py'), 'stations'])
+    } catch {
+      /* tick.sh cannot read it either and runs its last good table */
+    } finally {
+      fs.rmSync(t, { recursive: true, force: true })
+    }
+  }
+  const bytes = Buffer.from(table)
+  return { base: createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'), table }
 }
 
 export async function applyLive(repo: string): Promise<LiveTable> {
   const lf = await liveFiles(repo)
   const table = readFactoryFile(repo, 'stations.tsv')
   if (!lf || table === null) return { active: false, note: 'not a git repository' }
-  const copy = path.join(lf.dir, 'stations.tsv')
   if (!lf.base) {
     fs.rmSync(lf.dir, { recursive: true, force: true })
     return { active: false, note: `factory/ is not on ${lf.remote} yet: the scheduler is not running it. Commit and push factory/, then Go live.` }
   }
-  const onMain = await run('git', ['-C', repo, 'cat-file', 'blob', lf.base])
-  if (!onMain.code && onMain.out === table.trim()) {
+  if (lf.table?.trim() === table.trim()) {
     fs.rmSync(lf.dir, { recursive: true, force: true })
     return { active: true, note: `the same as ${lf.remote}` }
   }
-  fs.mkdirSync(lf.dir, { recursive: true })
-  fs.writeFileSync(copy + '.tmp', table)
-  fs.renameSync(copy + '.tmp', copy)
-  fs.writeFileSync(path.join(lf.dir, 'stations.base'), lf.base + '\n')
+  put(path.join(lf.dir, 'stations.tsv'), table)
+  put(path.join(lf.dir, 'stations.base'), lf.base + '\n')
   return liveTable(repo)
 }
 
@@ -700,9 +794,7 @@ export async function liveTable(repo: string): Promise<LiveTable> {
   if (!lf.base) return { active: false, note: `factory/ is not on ${lf.remote} yet` }
   const copy = read(path.join(lf.dir, 'stations.tsv'))
   const table = readFactoryFile(repo, 'stations.tsv')
-  const onMain = await run('git', ['-C', repo, 'cat-file', 'blob', lf.base])
-  const mainText = onMain.code ? null : onMain.out
-  if (table !== null && mainText === table.trim()) return { active: true, note: `the same as ${lf.remote}` }
+  if (table !== null && lf.table?.trim() === table.trim()) return { active: true, note: `the same as ${lf.remote}` }
   if (copy === null) return { active: false, note: `stations.tsv differs from ${lf.remote}; save it here to run it now` }
   if (table !== null && copy !== table) return { active: false, note: 'stations.tsv was changed outside the Team view; save it here to run it now' }
   // The copy runs only on an engine whose tick.sh reads it.

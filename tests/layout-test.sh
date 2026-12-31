@@ -66,6 +66,17 @@ mkdir -p "$f/local/hooks"; sed 's/^exec.*//; s/^cd .*//' "$f/bin/run-app.sh" >"$
 has "a hook copied from the default runs once" "hook ran" "$(timeout 20 bash "$f/bin/run-app.sh" y 2>&1)"
 # A stations.tsv that is not a table cannot be separated: kept whole, and said.
 printf 'broken row\n' >>"$f/stations.tsv"; has "a broken table is kept whole" "factory/stations.tsv: used whole" "$("$here/install.sh" "$d")"
+# An old tick.sh the owner keeps reads one table: theirs stays whole in its place, until that tick.sh goes.
+d="$(old_repo oldtick 0.7.0)"; f="$d/factory"; echo '# mine' >>"$f/bin/tick.sh"; sed -i '' $'s/^check\t\\(.*\\)high/check\t\\1medium/' "$f/stations.tsv"; echo 'My rule.' >>"$f/PLAYBOOK.md"
+t="$(cat "$f/stations.tsv")"; out="$("$here/install.sh" "$d")"
+check "an old tick.sh kept: the table it reads is mine" "$t" "$(cat "$f/stations.tsv")"
+has "...and it says why" "because the bin/tick.sh you keep reads one table" "$out"
+push_all "$d" x; "$here/install.sh" "$d" >/dev/null; check "...a second run changes nothing" "" "$(git -C "$d" status --porcelain)"
+rm -r "$f/local/kept/bin"; "$here/install.sh" "$d" >/dev/null
+check "...without it: separated, the same stations" "$(grep -v '^#' <<<"$t" | sort)" "$(table "$f" | sort)"
+check "...and only the change is mine" "check	effort=medium" "$(grep -v '^#' "$f/local/stations.tsv")"
+echo '# mine' >>"$f/bin/brief.sh"; sed -i '' 's/local\.py/lcl.py/g' "$f/bin/brief.sh"; echo 'Another rule.' >>"$f/PLAYBOOK.md"; "$here/install.sh" "$d" >/dev/null
+has "an old brief.sh kept: the playbook it reads has my text" "Another rule." "$(cat "$f/PLAYBOOK.md")"
 # moved.tsv: a station or bot with a new name takes your changes along.
 F="$T/mv"; mkdir -p "$F/local"; cp "$here/lines/dev/stations.tsv" "$F/"; printf 'station\told-check\tcheck\nbot\tGavin\tErlich\n' >"$F/moved.tsv"
 printf 'old-check\teffort=low\tbot=Gavin\nmine\tbot=Gavin\tchain=opus:opus\tcron=0 1 * * *\tsection=qa\neffort-only\teffort=low\n' >"$F/local/stations.tsv"

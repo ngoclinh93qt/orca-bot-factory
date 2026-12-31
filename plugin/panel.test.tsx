@@ -18,7 +18,7 @@ test('walks the steps for an installed, unpushed repo', async () => {
         bots,
         live: repo ? { automation: null, enabled: false, paused: false, lastTick: null } : null,
         jobs: [],
-        update: { version: '0.6.0', ready: false, auto: false }
+        update: { version: '0.6.0', ready: false, news: [], choice: 'tell' as const, skipped: false, back: null, waiting: '' }
       }),
       'file.get': () => ({ text: 'FACTORY_TZ="UTC"\n' }),
       'bots.prompt': () => ({ prompt: 'orca bot create --offer --name "Monica"' })
@@ -36,5 +36,39 @@ test('walks the steps for an installed, unpushed repo', async () => {
   assert.ok(view.find({ text: /commit and push factory\// }))
   assert.deepEqual(view.errors, [])
   assert.deepEqual(view.refusals, [])
+  await view.unmount()
+})
+
+test('offers one update with what is new, a preview, later, skip and the way back', async () => {
+  const asked: string[] = []
+  const host = mockHost({
+    storage: {},
+    requests: {
+      'repos.list': () => ({ repos: [{ name: 'app', path: '/r/app' }] }),
+      'checks.get': () => ({ checks: [] }),
+      'overview.get': ({ repo }) => ({
+        repo: repo ? { path: repo, ok: true, name: 'app', slug: 'acme/app', base: 'main', installed: { engine: 'abc', line: 'dev', managed: true }, running: '0.7.0', missing: [], uncommitted: false, notPushed: false } : null,
+        lines: ['dev'], bots, live: null, jobs: [],
+        update: { version: '0.8.0', ready: true, news: [{ version: '0.8.0', summary: 'Keeps what you changed.' }], choice: 'tell' as const, skipped: false, back: '0.6.0', waiting: '' }
+      }),
+      'file.get': () => ({ text: '' }),
+      'update.start': () => (asked.push('start'), { detail: 'Bot Factory moves to 0.8.0' }),
+      'update.later': ({ skip }) => (asked.push(skip ? 'skip' : 'tomorrow'), { ok: true }),
+      'update.choose': ({ choice }) => (asked.push(choice), { choice }),
+      'job.start': ({ kind, repo }) => (asked.push(kind), { id: kind, kind, repo, started: 0, done: true, code: 0, out: '' })
+    }
+  })
+  const view = await mount(panel, { host })
+  await view.select({ label: 'Repository' }, '/r/app')
+  assert.ok(view.find({ text: /Keeps what you changed/ }))
+  await view.press({ text: 'Preview' })
+  await view.press({ text: 'Remind me tomorrow' })
+  await view.press({ text: 'Skip this version' })
+  await view.select({ label: 'When there is a new version' }, 'off')
+  await view.press({ text: 'Go back to 0.6.0' })
+  await view.press({ text: 'Update' })
+  assert.deepEqual(asked, ['preview', 'tomorrow', 'skip', 'off', 'back', 'start'])
+  assert.ok(view.find({ text: /Bot Factory moves to 0\.8\.0/ }))
+  assert.deepEqual(view.errors, [])
   await view.unmount()
 })

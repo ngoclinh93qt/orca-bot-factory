@@ -1,11 +1,12 @@
 // The Bot Factory panel: six steps from an empty repository to a running bot team.
 // No build step: Orca strips the types and compiles the JSX when the panel loads.
 import {
-  atom, Badge, Button, Callout, Card, CodeView, Heading, KeyValue, plugin, read, Row, Select, set, Stack, Switch, Tab, Table, Tabs,
+  atom, Badge, Button, Callout, Card, CodeView, Heading, KeyValue, plugin, read, Row, Select, set, Stack, Tab, Table, Tabs,
   Text, Textarea, type PanelContext
 } from 'orca'
 import type { BotState, Check, Editable, Job, JobKind } from './core'
 import type { Overview } from './protocol'
+import type { Choice } from './release'
 
 const repo = atom('repo', '', { persist: 'plugin' })
 const line = atom('line', 'dev', { persist: 'plugin' })
@@ -22,6 +23,7 @@ const souls = atom('')
 const error = atom('')
 const busy = atom(false)
 const teamNote = atom('')
+const updateNote = atom('')
 
 async function call<T>(f: () => Promise<T>): Promise<T | null> {
   set(error, '')
@@ -65,6 +67,21 @@ async function start(kind: JobKind): Promise<void> {
   await refresh()
 }
 
+async function update(): Promise<void> {
+  set(busy, true)
+  set(updateNote, '')
+  const r = await call(() => plugin.request('update.start', { repo: read(repo) }))
+  set(updateNote, r?.detail ?? '')
+  set(busy, false)
+  await refresh()
+}
+
+async function later(skip: boolean): Promise<void> {
+  const r = await call(() => plugin.request('update.later', { repo: read(repo), skip }))
+  if (r) set(updateNote, skip ? 'You will not hear about this version again.' : 'You will be reminded tomorrow.')
+  await refresh()
+}
+
 async function save(): Promise<void> {
   const r = await call(() => plugin.request('file.save', { repo: read(repo), name: read(tab), text: read(text) ?? '' }))
   if (!r) return
@@ -78,7 +95,7 @@ export function setup(ctx: PanelContext): void {
       const v = read(view)
       if (!v || j.repo !== read(repo)) return
       set(view, { ...v, jobs: [...v.jobs.filter((x) => x.id !== j.id), j] })
-      if (j.done) void refresh().then(() => (j.kind === 'install' ? loadFile(read(tab)) : undefined))
+      if (j.done) void refresh().then(() => (['install', 'update', 'auto', 'back'].includes(j.kind) ? loadFile(read(tab)) : undefined))
     })
   )
   void plugin.request('repos.list').then((r) => set(repos, r.repos))
@@ -86,19 +103,19 @@ export function setup(ctx: PanelContext): void {
   void refresh().then(() => loadFile(read(tab)))
 }
 
-function lastJob(kind: JobKind): Job | undefined {
-  return read(view)?.jobs.filter((j) => j.kind === kind).slice(-1)[0]
+function lastJob(...kinds: JobKind[]): Job | undefined {
+  return read(view)?.jobs.filter((j) => kinds.includes(j.kind)).slice(-1)[0]
 }
 
-function JobOut({ kind }: { kind: JobKind }) {
-  const j = lastJob(kind)
+function JobOut({ kind, also = [] }: { kind: JobKind; also?: JobKind[] }) {
+  const j = lastJob(kind, ...also)
   if (!j) return null
   return (
     <Stack gap="xs">
       <Row gap="xs">
-        <Badge tone={!j.done ? 'accent' : j.code === 0 ? 'success' : 'danger'}>{!j.done ? 'running' : j.code === 0 ? 'done' : `failed (${j.code})`}</Badge>
+        <Badge tone={!j.done ? 'accent' : j.code === 0 ? 'success' : [3, 4, 5].includes(j.code ?? 1) ? 'warning' : 'danger'}>{!j.done ? 'running' : j.code === 0 ? 'done' : j.code === 3 ? 'waits in a pull request' : j.code === 4 ? 'postponed' : j.code === 5 ? 'needs you' : `failed (${j.code})`}</Badge>
       </Row>
-      <CodeView code={j.out} language="shell" maxHeight="sm" wrap label={`${kind} output`} />
+      <CodeView code={j.out} language="shell" maxHeight="sm" wrap label={`${j.kind} output`} />
     </Stack>
   )
 }
@@ -160,24 +177,38 @@ function Install() {
           {info.missing.join(', ')}: a build-and-test script the gate runs, the notes every bot reads first, and the issue template.
         </Callout>
       ) : null}
-      {v?.update.ready ? (
+      {v?.update.ready && !v.update.skipped ? (
         <Callout tone="accent" title={`Version ${v.update.version} is ready`}>
-          {`This repository runs ${info?.running || 'an earlier version'}. Update pushes one commit to origin/${info?.base ?? 'main'} that touches only factory/, and the bots use it within 5 minutes.`}
+          {[...v.update.news.map((n) => `${n.version}: ${n.security ? 'Security fix. ' : ''}${n.summary}`), `This repository runs ${info?.running || 'an earlier version'}. Update waits for running work to finish, then pushes one commit to origin/${info?.base ?? 'main'} that touches only factory/. What you changed is kept.`].join('\n')}
         </Callout>
       ) : null}
+      {v?.update.waiting ? <Callout tone="warning">{v.update.waiting}</Callout> : null}
       <Row gap="sm" align="end">
         <Select label="Line" value={read(line)} options={(v?.lines ?? ['dev']).map((l) => ({ value: l, label: l }))} onChange={(x) => set(line, x)} />
-        <Button icon="download" disabled={!ready || read(busy) || (info?.installed ? !info.installed.managed : false)} onPress={() => start(onBase ? 'update' : 'install')}>{info?.installed ? 'Update' : 'Install'}</Button>
+        <Button icon="download" disabled={!ready || read(busy) || (info?.installed ? !info.installed.managed : false)} onPress={() => (onBase ? update() : start('install'))}>{info?.installed ? 'Update' : 'Install'}</Button>
+        {onBase ? <Button variant="outline" disabled={read(busy)} onPress={() => start('preview')}>Preview</Button> : null}
+        {onBase && v?.update.back ? <Button variant="outline" disabled={read(busy)} onPress={() => start('back')}>{`Go back to ${v.update.back}`}</Button> : null}
       </Row>
-      <Text muted size="xs">Copies the engine and the line into factory/. Your config.sh and edited line files are kept on update.</Text>
+      {v?.update.ready && !v.update.skipped ? (
+        <Row gap="sm">
+          <Button size="sm" variant="ghost" onPress={() => later(false)}>Remind me tomorrow</Button>
+          <Button size="sm" variant="ghost" onPress={() => later(true)}>Skip this version</Button>
+        </Row>
+      ) : null}
+      {read(updateNote) ? <Text size="sm">{read(updateNote)}</Text> : null}
+      <Text muted size="xs">Copies the engine and the line into factory/. What you change lives in factory/local/, which an update never writes over.</Text>
       {onBase ? (
-        <Switch label={`Update this repository by itself after a plugin update (pushes to origin/${info?.base ?? 'main'})`} checked={v?.update.auto ?? false} onChange={async (on) => {
-          const r = await call(() => plugin.request('update.auto', { repo: read(repo), on }))
+        <Select label="When there is a new version" value={v?.update.choice ?? 'tell'} options={[
+          { value: 'tell', label: 'Tell me' },
+          { value: 'auto', label: 'Update by itself when it touches nothing I changed' },
+          { value: 'off', label: 'Do nothing' }
+        ]} onChange={async (x) => {
+          const r = await call(() => plugin.request('update.choose', { repo: read(repo), choice: x as Choice }))
           const now = read(view)
-          if (r && now) set(view, { ...now, update: { ...now.update, auto: r.auto } })
+          if (r && now) set(view, { ...now, update: { ...now.update, choice: r.choice } })
         }} />
       ) : null}
-      <JobOut kind={onBase ? 'update' : 'install'} />
+      <JobOut kind={onBase ? 'update' : 'install'} also={onBase ? ['auto', 'preview', 'back'] : []} />
     </Step>
   )
 }
@@ -203,7 +234,7 @@ function Configure() {
             {read(saved) ? <Text tone="success" size="sm">{read(saved)}</Text> : null}
           </Row>
           <Text muted size="xs">
-            config.sh: time zone, chat language, shared build folder. stations.tsv: one row per station, tab separated: which bot, which models in order, the schedule. Without Codex, remove the codex: models.
+            config.sh: your settings, only what differs from the default (time zone, chat language, shared build folder). stations.tsv: one row per station, tab separated: which bot, which models in order, the schedule; what you change is saved in factory/local/. Without Codex, remove the codex: models.
           </Text>
           <JobOut kind="tests" />
         </Stack>
@@ -216,7 +247,7 @@ function Configure() {
 
 function soulWord(b: BotState): string {
   if (!b.home) return 'not in Orca'
-  return b.soul === 'factory' ? 'factory soul' : 'needs soul'
+  return b.soul === 'factory' ? 'factory soul' : b.soul === 'old' ? 'older soul' : 'own soul'
 }
 
 function Bots() {
@@ -252,8 +283,8 @@ function Bots() {
       ) : null}
       <Row gap="sm">
         <Button size="sm" icon="file-text" disabled={!noSoul.length} onPress={async () => {
-          const r = await call(() => plugin.request('bots.applySouls'))
-          if (r) set(souls, r.applied.length ? `Wrote the factory soul for ${r.applied.join(', ')} (old ones kept as SOUL.orig.md).` : 'Nothing to change.')
+          const r = await call(() => plugin.request('bots.applySouls', { repo: v?.repo?.installed ? read(repo) : '' }))
+          if (r) set(souls, r.applied.length ? `Wrote the factory soul for ${r.applied.join(', ')} (one you edited is kept beside it as SOUL.orig.md).` : 'Nothing to change.')
           await refresh()
         }}>Apply souls</Button>
         <Button size="sm" variant="ghost" icon="refresh" onPress={refresh}>I created them</Button>

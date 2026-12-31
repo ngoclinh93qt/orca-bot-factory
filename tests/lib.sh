@@ -2,7 +2,6 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$T"' EXIT
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t HOME="$T/home"; mkdir -p "$HOME"
-export ORCA_BOT_FACTORY_STATE="$T/home/state"
 fails=0
 check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; fails=$((fails+1)); fi; }
 has() { if grep -qF -- "$2" <<<"$3"; then echo "ok   $1"; else echo "FAIL $1: '$2' not in: $(tail -5 <<<"$3")"; fails=$((fails+1)); fi; }
@@ -20,6 +19,28 @@ old_repo() { # name version → a repository with that release installed, commit
 	push_all "$d" "factory $2"; git -C "$d" remote set-head origin main
 	echo "$d"
 }
+repo() { # name version [much] → like old_repo, copied from one made before (an old installer takes seconds)
+	local c="$T/cache/$2${3:-}" d="$T/$1" o="$T/github.com/acme/$1.git"
+	if [ ! -d "$c" ]; then
+		mkdir -p "$T/cache"; old_repo "make-$2${3:-}" "$2" >/dev/null || exit 1
+		[ -z "${3:-}" ] || { edit_a_lot "$T/make-$2$3"; push_all "$T/make-$2$3" "my edits"; }
+		mv "$T/make-$2${3:-}" "$c"; mv "$T/github.com/acme/make-$2${3:-}.git" "$c.git"
+	fi
+	cp -R "$c.git" "$o"; cp -R "$c" "$d"; git -C "$d" remote set-url origin "$o"
+	# config.sh names the checkout; a copy is another one
+	sed -i '' "s#make-$2${3:-}#$1#" "$d/factory/config.sh"; push_all "$d" "the checkout is here"
+	mkdir -p "$d/.git/factory/nhip"; echo "$d"
+}
+on_main() { git --git-dir="$T/github.com/acme/$1.git" show "main:factory/$2" 2>/dev/null; } # name path
+version_of() { on_main "$1" .factory-version | sed -n 's/^version //p'; }
+bot() { # folder Name soul: a bot in the fake home
+	mkdir -p "$HOME/.orca/bots/$1/.claude"; printf '{"id":"%s","name":"%s"}' "$1" "$2" >"$HOME/.orca/bots/$1/bot.json"; printf '%s\n' "$3" >"$HOME/.orca/bots/$1/SOUL.md"
+}
+fake_orca() { # lists the automations named in $T/listed (one id per line), and does nothing else
+	printf '#!/bin/sh\n[ "$1 $2" = "automations list" ] || { echo "$*" >>"%s/orca.log"; exit 0; }\n[ ! -f "%s/orca-down" ] || exit 1\njq -Rn "{result:{automations:[inputs|{id:.,name:.}]}}" <"%s/listed"\n' "$T" "$T" "$T" >"$T/orca"
+	chmod +x "$T/orca"; : >"$T/listed"; export ORCA="$T/orca"
+}
+now_version="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' "$here/orca-plugin.json" | head -1)"
 push_all() { git -C "$1" add -A && git -C "$1" commit -q --allow-empty -m "$2" && git -C "$1" push -q origin HEAD:main && git -C "$1" fetch -q; }
 settings() { # factory dir → every FACTORY_ setting as a script sees it
 	env -i HOME="$HOME" PATH="$PATH" /bin/bash -c '. "$1/config.sh"; for v in $(compgen -v); do case "$v" in FACTORY_*) printf "%s=%s\n" "$v" "${!v}";; esac; done' _ "$1"

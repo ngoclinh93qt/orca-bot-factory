@@ -11,12 +11,10 @@ fail=0
 for line in "${lines[@]}"; do
 	tmp="$(mktemp -d)"
 	git -C "$tmp" init -q
-	if "$here/install.sh" --line "$line" "$tmp" >/dev/null; then "$tmp/factory/tests/run.sh" | sed "s#^\(ok   \|FAIL \)#\1$line/#" || fail=1
+	if "$here/install.sh" --line "$line" "$tmp" >/dev/null; then "$tmp/factory/tests/run.sh" | sed -l -E "s#^(ok   |FAIL )#\1$line/#" || fail=1
 	else echo "FAIL install $line"; fail=1; fi
 	rm -rf "$tmp"
 done
-for t in "$here"/tests/*-test.sh; do
-	[ -f "$t" ] || continue
-	if out="$(bash "$t" 2>&1)"; then echo "ok   $(basename "$t")"; else echo "FAIL $(basename "$t")"; grep '^FAIL' <<<"$out" | sed 's/^/     /'; fail=1; fi
-done
+ls "$here"/tests/*-test.sh | xargs -n1 -P "${TEST_JOBS:-4}" bash -c '
+	if out="$(bash "$0" 2>&1)"; then echo "ok   $(basename "$0")"; else echo "FAIL $(basename "$0")"; grep -A3 "^FAIL" <<<"$out" | sed "s/^/     /"; exit 1; fi' || fail=1
 exit "$fail"

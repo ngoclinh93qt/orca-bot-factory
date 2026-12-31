@@ -24,6 +24,9 @@ import sys
 
 HOOKS = ("bin/run-app.sh", "bin/ship-release.sh", "bin/vm.sh")
 SPLIT = ("config.sh", "stations.tsv")
+# The scripts that lay local/ over these files. One kept whole from before local.py reads only the default file, so then that file stays
+# whole as well: moved to local/, what the owner changed in it would silently stop working.
+READERS = {"stations.tsv": ("bin/tick.sh", "bin/setup-bots.sh", "bin/brief.sh"), "PLAYBOOK.md": ("bin/brief.sh",), "roles": ("bin/brief.sh", "bin/artifact.sh")}
 IDENTITY = ("FACTORY_REPO", "FACTORY_OWNER", "FACTORY_BASE", "FACTORY_MAIN_CHECKOUT")  # yours even when they read like the example
 CONFIG_HEAD = ("# Your settings: only what differs from factory/config.sh, which every update replaces. Loaded after it, so these win.\n"
                "# Updates do not change this file. Every setting is listed, with what it does, in factory/config.sh.\n")
@@ -117,12 +120,48 @@ class Layout:
 
     # ---------- the files ----------
 
+    def old_readers(self, rel):
+        out = []
+        for r in READERS.get(rel) or READERS.get(rel.split("/")[0], ()):
+            kept, cur = raw(os.path.join(self.f, "local", "kept", r)), raw(os.path.join(self.f, r))
+            new = raw(self.new[r]) if r in self.new else None
+            runs = kept if kept is not None else cur if cur is not None and cur != new and not self.a.force and not self.untouched(r, cur) else new
+            if runs is not None and b"local.py" not in runs:
+                out.append(r)
+        return out
+
+    def keep_table(self, table, new, mode, old):
+        """The owner's whole table in the default's place. .default/ keeps saying what they started from, for when it can be separated."""
+        self.put("stations.tsv", table, mode)
+        self.put("local/kept/stations.tsv", table, mode)
+        if raw(os.path.join(self.f, "local", "stations.tsv")) is not None:
+            self.removes.append("local/stations.tsv")
+        self.record["stations.tsv"] = sha(table)
+        self.say("kept", "stations.tsv", f"used whole, because the {' and '.join(old)} you keep reads one table; new stations do not reach you")
+
     def build(self):
         first = not os.path.exists(os.path.join(self.f, "config.sh"))
         for rel, p in sorted(self.new.items()):
             new, cur = raw(p), raw(os.path.join(self.f, rel))
             mode = 0o755 if rel.startswith("bin/") and rel.endswith(".sh") else os.stat(p).st_mode & 0o777
             kept = raw(os.path.join(self.f, "local", "kept", rel))
+            old = self.old_readers(rel)
+            if rel == "stations.tsv" and (kept is not None or (old and cur is not None)):
+                own = self.cur("local/stations.tsv")
+                if old:
+                    table = cur if cur is not None and not own else self.local.merge(cur.decode(), own.decode()).encode() if cur is not None else kept
+                    if own or kept is not None or not self.untouched(rel, table):
+                        self.keep_table(table, new, mode, old)
+                        continue
+                else:
+                    # The scripts can separate it now: the same table again, as changes to the default.
+                    self.removes.append("local/kept/stations.tsv")
+                    cur = cur if cur is not None else kept
+                    if cur != new and not self.move_edit(rel, new, cur, mode):
+                        self.removes.remove("local/kept/stations.tsv")
+                        continue
+                    self.default(rel, new, cur, mode)
+                    continue
             if kept is not None:
                 self.still_kept(rel, new, cur, kept, mode)
                 continue
@@ -199,13 +238,13 @@ class Layout:
                 self.check_table(want, dflt, out, notes)
                 self.write_local("local/stations.tsv", out)
                 n = len([l for l in out.splitlines() if l and not l.startswith("#")])
-                self.say("moved", rel, f"{n} station{'' if n == 1 else 's'} you changed: factory/local/stations.tsv")
+                self.say("moved", rel, f"{n} station{'' if n == 1 else 's'} you changed: factory/local/stations.tsv" if n else "your comments: factory/local/stations.tsv" if out else "nothing of yours in it")
                 for x in notes:
                     self.say("note", rel, x)
                 return True
             except ValueError as e:
                 self.say("note", rel, str(e))
-        if text is not None and (rel == "PLAYBOOK.md" or re.fullmatch(r"roles/[^/]+\.md", rel)):
+        if text is not None and not self.old_readers(rel) and (rel == "PLAYBOOK.md" or re.fullmatch(r"roles/[^/]+\.md", rel)):
             added = self.added_text(rel, text)
             if added is not None:
                 if rel == "PLAYBOOK.md" and not added.lstrip("\n").startswith("## "):

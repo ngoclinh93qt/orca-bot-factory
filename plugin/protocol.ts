@@ -1,5 +1,6 @@
 // The panel <-> worker contract, declared once: plugin/panel.tsx and plugin/worker.ts both read it.
 import type { BotState, ChatModel, Check, Editable, Job, JobKind, Live, RepoInfo, StationChange, TeamChange, TeamView } from './core'
+import type { Choice, News } from './release'
 import type { Board, RowEdit, StationEdit } from './team'
 export {}
 
@@ -9,8 +10,19 @@ export type Overview = {
   bots: BotState[]
   live: Live | null
   jobs: Job[]
-  /** This plugin's version, whether the repository runs an older one, and whether it updates by itself. */
-  update: { version: string; ready: boolean; auto: boolean }
+  /** The factory's update: the one version there is to move to, however many steps that takes. */
+  update: {
+    version: string
+    ready: boolean
+    /** What is new since the version that runs. */
+    news: News[]
+    choice: Choice
+    skipped: boolean
+    /** The version the last update can be taken back to, or null. */
+    back: string | null
+    /** An update that waits in a pull request, or was cut off. */
+    waiting: string
+  }
 }
 
 declare module 'orca' {
@@ -22,12 +34,16 @@ declare module 'orca' {
     'checks.get': { output: { checks: Check[] } }
     'file.get': { input: { repo: string; name: Editable }; output: { text: string | null } }
     'file.save': { input: { repo: string; name: Editable; text: string }; output: { ok: boolean; problems: string[] } }
-    /** Whether this repository's factory follows the plugin: an update of the plugin then updates it too. */
-    'update.auto': { input: { repo: string; on: boolean }; output: { auto: boolean } }
-    /** Starts install.sh, update.sh, the tests, setup-github.sh or setup-bots.sh; progress comes as `job.changed`. */
+    /** What to do about a new version for this repository: tell, update by itself, or nothing. */
+    'update.choose': { input: { repo: string; choice: Choice }; output: { choice: Choice } }
+    /** One press for the whole update: the plugin first when it is behind, then this repository's factory. */
+    'update.start': { input: { repo: string }; output: { detail: string } }
+    /** Says nothing about this version until tomorrow, or never again. */
+    'update.later': { input: { repo: string; skip: boolean }; output: { ok: boolean } }
+    /** Starts install.sh, update.sh (or its preview, or the way back), the tests, setup-github.sh or setup-bots.sh; progress comes as `job.changed`. */
     'job.start': { input: { repo: string; kind: JobKind; line?: string }; output: Job }
     'bots.prompt': { output: { prompt: string } }
-    'bots.applySouls': { output: { applied: string[]; skipped: string[] } }
+    'bots.applySouls': { input: { repo: string }; output: { applied: string[]; skipped: string[] } }
     'live.pause': { input: { repo: string; paused: boolean }; output: Live }
     /** The Team view: every bot with its stations, by stage, and the safety limits (read-only). `repo` defaults to
      *  the repository last chosen in either panel. */
@@ -35,7 +51,7 @@ declare module 'orca' {
     /** One station's new schedule, model chain, effort or precheck: the diff and problems, written only with `apply`. */
     'team.station': { input: { repo: string; key: string; edit: StationEdit; hash: string; apply?: boolean }; output: StationChange }
     /** The whole board: every station row (added, removed, changed), the team and the columns. Checks and diffs it; with
-     *  `apply` writes factory/stations.tsv and factory/team.json and hands the table to the running scheduler at once. */
+     *  `apply` writes factory/local/stations.tsv and factory/team.json and hands the table to the running scheduler at once. */
     'team.save': { input: { repo: string; rows: RowEdit[]; board: Board; hash: string; boardHash: string; apply?: boolean }; output: TeamChange }
     /** The model and effort one bot's chats use, set in Orca at once (`orca bot set`). Stations keep their own. */
     'bot.setModel': { input: { name: string; model: string; effort: string }; output: ChatModel & { id: string } }
