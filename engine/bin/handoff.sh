@@ -24,7 +24,7 @@ case "$cmd" in
 check)
 	min="${FACTORY_HANDOFF_IDLE_MIN:-0}"
 	case "$min" in '' | 0 | *[!0-9]*) echo "off"; exit 1 ;; esac
-	wt="$(cd "${2:-.}" && git rev-parse --show-toplevel 2>/dev/null)" || { echo "cannot tell: not in a worktree"; exit 2; }
+	wt="$(trap - ERR; cd "${2:-.}" && git rev-parse --show-toplevel 2>/dev/null)" || { echo "cannot tell: not in a worktree"; exit 2; }
 	# A builder's claim would stay held until dead-claims.sh returns it, so no fresh run could take its work: builders carry on
 	# (a builder handoff needs the claim handed over too, with #4's checkpoint pushes).
 	case "$(basename "$wt")" in bot-builder*) echo "carry on: builders do not hand off yet"; exit 1 ;; esac

@@ -133,13 +133,12 @@ git merge -q --no-ff --no-commit main >/dev/null 2>&1; echo "token = \"$marker\"
 check "merge of main with a hand-added key: gate fails" 1 "$(run)"; clean_check "merge of main/hand edit"
 names "merge of main/hand edit" key-assignment evil3.txt
 # 8c. A git without --remerge-diff (before 2.36) falls back to -m: it says so, and still stops the hand-added key.
-printf '#!/bin/sh
-for a in "$@"; do [ "$a" != --remerge-diff ] || { echo "fatal: unrecognized argument: --remerge-diff" >&2; exit 128; }; done
-exec %s "$@"
-' "$(command -v git)" >"$fakebin/git"; chmod +x "$fakebin/git"
+# An exported function, not a file on PATH: lib.sh puts Homebrew first, so a fake git in $fakebin would lose to Homebrew's git.
+git() { local a; for a in "$@"; do [ "$a" != --remerge-diff ] || { echo "fatal: unrecognized argument: --remerge-diff" >&2; return 128; }; done; command git "$@"; }
+export -f git
 check "old git, hand-added key: gate fails" 1 "$(run)"; clean_check "old git/hand edit"
 check "old git: the scan log says -m is used" 1 "$(grep -c 'has no --remerge-diff' "$(sed -n 's/^GATE=.* LOG=//p' "$tmp/out")")"
-rm "$fakebin/git"
+unset -f git
 # 9. Checkpoints (#4): gate.sh --checkpoint scans and pushes a builder's work in progress, with no verify.sh and no status.
 run_cp() { PATH="$fakebin:$PATH" bash factory/bin/gate.sh --checkpoint >"$tmp/out" 2>&1; echo $?; }
 git --git-dir="$tmp/remote.git" update-ref -d refs/heads/factory/test 2>/dev/null; git reset -q --hard main
