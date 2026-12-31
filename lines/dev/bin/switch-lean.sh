@@ -5,7 +5,8 @@
 #   3. open PRs at factory:needs-human → parked (the owner is no longer asked; Monica redesigns them)
 #   4. size:S → also size:small, size:M → also size:large, on open issues and PRs that have no new size yet
 #   5. writes $STATE/switch/design-batch.md: the issues waiting for the owner's design approval (ready, design, arch,
-#      needs-human without design:ok), for Monica's first design batch. design:ok itself is never added here.
+#      needs-human without design:ok), for Monica's first design batch, or milestone by milestone for her packs (FACTORY_APPROVAL=pack).
+#      design:ok itself is never added here.
 # Test: factory/tests/switch-test.sh
 . "$(dirname "$0")/lib.sh"
 apply=""; [ "${1:-}" = --apply ] && apply=1
@@ -14,7 +15,7 @@ say() { if [ -n "$apply" ]; then echo "$1"; else echo "would $1"; fi; }
 newsize() { case "$1" in *size:chore*|*size:small*|*size:large*) echo "" ;; *size:S*) echo small ;; *size:M*) echo large ;; *) echo "" ;; esac; }
 
 for l in "factory:check|5319e7|One check per PR (lean flow)" "factory:parked|ededed|Two check rounds failed; waits in the daily summary, blocks nothing" \
-	"design:ok|0e8a16|The owner approved this design; only these are built" "size:chore|ededed|Set at design: gate only (lean flow)" \
+	"design:ok|0e8a16|Approved by the owner, alone or in a milestone pack; only these are built" "size:chore|ededed|Set at design: gate only (lean flow)" \
 	"size:small|ededed|Set at design: gate + VM e2e; Sonnet lane" "size:large|ededed|Set at design: gate + code read + VM e2e; Opus lane" \
 	"hotfix|b60205|Releases as a patch as soon as it merges"; do
 	IFS='|' read -r name color desc <<<"$l"
@@ -42,7 +43,7 @@ done < <(jq -r '.[] | [(.number|tostring), ([.labels[].name] | join(","))] | joi
 mkdir -p "$STATE_DIR/switch"; batch="$STATE_DIR/switch/design-batch.md"
 {
 	echo "# Design batch for the owner (lean flow switch, $(date +%F))"
-	echo; echo "Each line: issue, size (from size:S → small, size:M → large; Monica marks chores), milestone, title. On the owner's yes: design:ok + ready."
+	echo; echo "Each line: issue, size (from size:S → small, size:M → large; Monica marks chores), milestone, title. On the owner's yes: $([ "${FACTORY_APPROVAL:-issue}" = pack ] && echo 'one pack per milestone, pack.sh approve sets design:ok' || echo 'design:ok + ready')."
 	echo
 	jq -r '.[] | ([.labels[].name]) as $l
 		| select(any($l[]; . == "factory:ready" or . == "factory:design" or . == "factory:arch" or . == "factory:needs-human"))

@@ -1,5 +1,6 @@
 // What waits for the owner, read from the board the factory writes itself (<git common dir>/factory/board.json,
-// bot-board/1): ready issues no lane can claim without design:ok, and work that is stuck. Reads files only; the
+// bot-board/1): ready issues no lane can claim without design:ok, or with FACTORY_APPROVAL=pack the milestones whose page has no answer, and work
+// that is stuck. Reads files only; the
 // worker shows the notifications and remembers what it has told.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
@@ -7,8 +8,8 @@ import * as path from 'node:path'
 export type Need = {
   /** Stays the same for as long as the item waits, so it is told once. */
   key: string
-  group: 'design' | 'stuck'
-  /** "PR #513", or "#448" for an issue. */
+  group: 'design' | 'pack' | 'stuck'
+  /** "PR #513", "#448" for an issue, or "" for a milestone. */
   ref: string
   title: string
   /** Why it is stuck, in the factory's words. */
@@ -33,7 +34,7 @@ const text = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s
 
 /** What waits for the owner on one board, or null when it cannot say (no board, another schema, too old). */
 export function needsOf(raw: string | null, now: number): Need[] | null {
-  let b: { schema?: unknown; time?: unknown; tasks?: unknown }
+  let b: { schema?: unknown; time?: unknown; tasks?: unknown; approval?: unknown; packs?: unknown }
   try {
     b = JSON.parse(raw ?? '')
   } catch {
@@ -43,11 +44,16 @@ export function needsOf(raw: string | null, now: number): Need[] | null {
   const at = Date.parse(String(b.time))
   if (!(now - at <= STALE_MS)) return null
   const out: Need[] = []
+  const byPack = b.approval === 'pack'
+  for (const p of byPack && Array.isArray(b.packs) ? (b.packs as Record<string, unknown>[]) : []) {
+    const title = text(p?.milestone, 120)
+    if (title) out.push({ key: `pack|${title}|${Number(p.version) || 1}`, group: 'pack', ref: '', title, why: 'waits for your yes: Monica sent you its page', url: '' })
+  }
   for (const t of b.tasks as Record<string, unknown>[]) {
     const m = /^issue#(\d+)$/.exec(String(t?.ref))
     if (!m || !Array.isArray(t.stuck)) continue
     const base = { title: text(t.title, 120), url: /^https:\/\//.test(String(t.url)) ? text(t.url, 300) : '' }
-    if (t.stuck.includes('no-lane')) out.push({ ...base, key: `design|${m[1]}`, group: 'design', ref: `#${m[1]}`, why: 'needs design:ok and a size label' })
+    if (!byPack && t.stuck.includes('no-lane')) out.push({ ...base, key: `design|${m[1]}`, group: 'design', ref: `#${m[1]}`, why: 'needs design:ok and a size label' })
     const kind = Object.keys(STUCK).find((k) => (t.stuck as unknown[]).includes(k))
     if (kind) {
       const hours = typeof t.stuck_h === 'number' && t.stuck_h > 0 ? `, ${t.stuck_h >= 48 ? `${Math.floor(t.stuck_h / 24)} days` : `${Math.round(t.stuck_h)}h`}` : ''
@@ -73,11 +79,17 @@ const more = (n: number) => (n > NAMED ? `\n… and ${n - NAMED} more` : '')
 export function messages(name: string, fresh: Need[]): { title: string; body: string }[] {
   const out: { title: string; body: string }[] = []
   const design = fresh.filter((n) => n.group === 'design')
+  const pack = fresh.filter((n) => n.group === 'pack')
   const stuck = fresh.filter((n) => n.group === 'stuck')
   if (design.length)
     out.push({
       title: design.length === 1 ? `${name}: ${design[0].ref} waits for your design:ok` : `${name}: ${design.length} issues wait for your design:ok`,
       body: design.slice(0, NAMED).map((n) => `${n.ref} ${n.title}`.trim()).join('\n') + more(design.length)
+    })
+  if (pack.length)
+    out.push({
+      title: pack.length === 1 ? `${name}: a milestone waits for your yes` : `${name}: ${pack.length} milestones wait for your yes`,
+      body: pack.slice(0, NAMED).map((n) => n.title).join('\n') + more(pack.length)
     })
   if (stuck.length)
     out.push({
@@ -89,6 +101,6 @@ export function messages(name: string, fresh: Need[]): { title: string; body: st
 
 /** The full list, for the command behind the status bar item. */
 export function listNeeds(all: RepoNeeds[]): string {
-  const lines = all.filter((r) => r.needs.length).flatMap((r) => [`${path.basename(r.repo)}:`, ...r.needs.map((n) => `- ${n.ref} ${n.title}: ${n.why}${n.url ? ` ${n.url}` : ''}`)])
+  const lines = all.filter((r) => r.needs.length).flatMap((r) => [`${path.basename(r.repo)}:`, ...r.needs.map((n) => `- ${`${n.ref} ${n.title}`.trim()}: ${n.why}${n.url ? ` ${n.url}` : ''}`)])
   return lines.length ? lines.join('\n') : 'Nothing needs you right now.'
 }

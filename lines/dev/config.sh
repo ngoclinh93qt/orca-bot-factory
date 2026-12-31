@@ -50,7 +50,12 @@ FACTORY_DISK_WS_TARGET_IDLE_HOURS="${FACTORY_DISK_WS_TARGET_IDLE_HOURS:-24}"   #
 FACTORY_DISK_SLOT_IDLE_HOURS="${FACTORY_DISK_SLOT_IDLE_HOURS:-2}"     # a build slot no worktree holds is emptied after this long unused
 FACTORY_GOAL_ORDER="${FACTORY_GOAL_ORDER:-G1 G2 G3 G4}"  # claim order of goal milestones ("G<n> · <slice>"); the owner's decision, a GOALS.md-level change
 FACTORY_UPDATE_WAIT_MIN="${FACTORY_UPDATE_WAIT_MIN:-30}"   # update.sh: how long an update waits for running work to finish before it is put off
-FACTORY_ONE_MILESTONE="${FACTORY_ONE_MILESTONE:-0}"   # 1: builders take new work only from the current milestone (ready_issues in lib-line.sh) until no bot can move it; 0: goal order only, a free lane takes the next milestone's work
+FACTORY_APPROVAL="${FACTORY_APPROVAL:-issue}"          # what the owner approves: issue = each design (design:ok); pack = one page per milestone (pack.sh), and design:ok counts only where a pack is approved
+FACTORY_SPILL_WIP="${FACTORY_SPILL_WIP:-1}"            # with FACTORY_ONE_MILESTONE=2: at most this many tasks of the next milestone open at once; 0 = none
+FACTORY_MILESTONE_CHECK="${FACTORY_MILESTONE_CHECK:-0}"   # 1: when every issue of a milestone is closed, the checker checks its "Done when" on the newest build and closes it (milestone.sh), so its Version is released
+FACTORY_UNSTICK="${FACTORY_UNSTICK:-1}"                # stuck work goes back to the bots only with a cause and what was changed (unstick.sh), once; 0 = moved by hand, as before
+FACTORY_STUCK_ONCE="${FACTORY_STUCK_ONCE:-1}"          # the stuck report tells each thing once, again only when its reason changes (parked work: until it has a cause); 0 = everything every day
+FACTORY_ONE_MILESTONE="${FACTORY_ONE_MILESTONE:-0}"   # 2: the current milestone first, and a lane with nothing to take there helps the next approved one (FACTORY_SPILL_WIP); 1: builders take new work only from the current milestone (ready_issues in lib-line.sh) until no bot can move it; 0: goal order only, a free lane takes the next milestone's work
 FACTORY_ETA_DEFAULT_H=10          # eta.sh: factory hours from ready to merged when there is no history yet
 FACTORY_STUCK_NEEDS_HUMAN_H=24    # stuck.sh: needs-human older than this many hours
 FACTORY_STUCK_BUILD_H=8           # stuck.sh: building/rework this many factory hours (8-23h) with no new commit

@@ -39,7 +39,7 @@ export type Station = {
 /** The stage a PLAYBOOK section works in. */
 export function stageOf(section: string): Stage {
   if (section.startsWith('builder')) return 'Build'
-  if (section === 'checker' || section === 'reviewer' || section === 'qa' || section === 'qa-mouse') return 'Check'
+  if (section === 'checker' || section === 'milestone' || section === 'reviewer' || section === 'qa' || section === 'qa-mouse') return 'Check'
   if (section === 'shipper') return 'Ship'
   if (['navigator', 'triage', 'stuck', 'architect', 'designer'].includes(section)) return 'Plan'
   return 'Ops'

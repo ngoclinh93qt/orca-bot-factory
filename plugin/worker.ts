@@ -99,7 +99,7 @@ export function activateWith(orca: OrcaWorkerApi, env: Env, firstLookMs = FIRST_
       for (const m of messages(path.basename(repo), needs.filter((n) => !before.includes(n.key)))) await orca.host.call('notifications.show', m)
     }
     const count = all.reduce((n, r) => n + r.needs.length, 0)
-    await orca.host.call('statusBar.update', { id: 'needs-you', visible: count > 0, text: `${count} need${count === 1 ? 's' : ''} you`, tone: 'warning', tooltip: 'Bot Factory: issues waiting for design:ok and stuck work' })
+    await orca.host.call('statusBar.update', { id: 'needs-you', visible: count > 0, text: `${count} need${count === 1 ? 's' : ''} you`, tone: 'warning', tooltip: 'Bot Factory: designs or milestones waiting for your yes, and stuck work' })
     return all
   }
   const stored = async <T,>(key: string): Promise<Record<string, T>> => {

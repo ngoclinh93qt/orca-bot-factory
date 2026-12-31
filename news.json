@@ -1,4 +1,5 @@
 [
+  { "version": "0.12.0", "summary": "Milestones get finished: approve one page per milestone if you like, and stuck work goes back only with a cause and a change." },
   { "version": "0.11.0", "summary": "A smaller team: Erlich does the whole design and can make images, Gilfoyle tests in the check, and Gavin and Big Head are gone." },
   { "version": "0.10.0", "summary": "Bots read less to know the same: short logs, one search, only the new comments, and rules that are no longer cut." },
   { "version": "0.9.1", "summary": "The Team panel opens on what happens now: a board of the work, a map of the bots, and every chat, one press away." },

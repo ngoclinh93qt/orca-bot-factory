@@ -114,7 +114,7 @@ run_words() { # station result ref
 	local st="$1" r="${2%%:*}" ref="$3" role outcome place=-
 	case "$st" in
 	stage) role=board ;; builder*) role=build ;; gate) role=gate ;; review|reviewer) role=review ;;
-	qa|qa-mouse) role=qa ;; shipper|publish) role=ship ;; nhip) role=schedule ;;
+	qa|qa-mouse|milestone-check) role=qa ;; shipper|publish) role=ship ;; nhip) role=schedule ;;
 	navigator|architect|designer) role=plan ;; *) role=ops ;;
 	esac
 	case "$r" in

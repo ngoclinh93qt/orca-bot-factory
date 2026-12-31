@@ -54,7 +54,11 @@ body="$( [ -n "$report" ] && cat "$report" || echo "(no report)")"
 gh pr comment "$pr" -R "$FACTORY_REPO" --body "$(printf '<!-- factory:%s:%s%s -->\n### %s · %s\n\n%s\n' "$station" "$verdict" "$sha_mark" "$station" "$verdict" "$body")" >/dev/null
 # check counts only its own send-backs (old review/QA marks do not count toward its rounds).
 mk='[a-z]+'; [ "$station" != check ] || mk=check
-rounds="$(gh pr view "$pr" -R "$FACTORY_REPO" --json comments --jq "[.comments[].body|select(test(\"<!-- factory:$mk:changes( sha=[0-9a-f]+)? -->\"))]|length")"
+# Work that was stuck and came back with something changed (unstick.sh, once per task) counts from that comment on.
+# The book must say so too: anyone can write a comment.
+back=false; [ -z "$issue" ] || ! book returned "issue#$issue" || back=true
+rounds="$(gh pr view "$pr" -R "$FACTORY_REPO" --json comments --jq "[.comments[].body] | (if $back then map(startswith(\"<!-- factory:unstuck\")) | index(true) else null end) as \$back
+	| (if \$back then .[\$back + 1:] else . end) | [.[]|select(test(\"<!-- factory:$mk:changes( sha=[0-9a-f]+)? -->\"))]|length")"
 case "$verdict" in
 pass)
 	case "$station" in
@@ -82,6 +86,7 @@ changes)
 	if [ "$station" = check ] && [ "$rounds" -ge "$FACTORY_MAX_ROUNDS" ]; then
 		# Lean flow: at most FACTORY_MAX_ROUNDS (2) check rounds, no owner: the PR waits as parked (daily summary), blocking nothing else.
 		set_stage pr "$pr" parked; [ -n "$issue" ] && set_stage issue "$issue" parked; verdict="parked"
+		parked_task "$issue" "the check sent PR #$pr back $rounds times"
 	elif [ "$rounds" -gt "$FACTORY_MAX_ROUNDS" ]; then
 		set_stage pr "$pr" needs-human; [ -n "$issue" ] && set_stage issue "$issue" needs-human; verdict="stuck"
 	else

@@ -112,6 +112,14 @@ if [ -n "$take" ]; then
 	reprint_claim && exit 0
 fi
 pr="$(gh pr list -R "$FACTORY_REPO" --state open --label factory:rework --label "builder:$lane" --json number,headRefName,headRefOid --jq 'sort_by(.number)[0] // empty | "\(.number) \(.headRefName) \(.headRefOid)"')"
+# One milestone at a time with spill work (FACTORY_ONE_MILESTONE=2): a hotfix goes before returned work, when a slot is free for it.
+if [ -n "$pr" ] && [ "${FACTORY_ONE_MILESTONE:-0}" = 2 ]; then
+	hot="$(gh pr list -R "$FACTORY_REPO" --state open --label factory:rework --label "builder:$lane" --label hotfix --json number,headRefName,headRefOid --jq 'sort_by(.number)[0] // empty | "\(.number) \(.headRefName) \(.headRefOid)"')"
+	wip_var="FACTORY_WIP_$(echo "$lane" | tr a-z A-Z)"
+	if [ -n "$hot" ]; then pr="$hot"
+	elif hotfix_ready "$lane" && [ "$(prs_in_flight)" -lt "${FACTORY_WIP_PRS:-3}" ] \
+		&& [ "$(gh api "repos/$FACTORY_REPO/issues?state=open&labels=factory:building,builder:$lane&per_page=100" --jq '[.[]|select(.pull_request|not)]|length')" -lt "${!wip_var:-1}" ]; then pr=""; fi
+fi
 if [ -n "$pr" ]; then
 	set -- $pr
 	issue="$(issue_of_pr "$1")"

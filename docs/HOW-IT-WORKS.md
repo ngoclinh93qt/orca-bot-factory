@@ -18,7 +18,8 @@ The repo has an **engine** shared by every line of work, and **lines**, each a p
 - `lines/dev/`: the software line, in its lean flow: `idea → design → (owner: design:ok) → ready → building →
   check → approved → merged`, then a release per milestone. Each design fixes a size (`size:chore|small|large`)
   that sets the builder (Sonnet or Opus) and how deep the one check goes (gate, + E2E in a macOS QA guest,
-  + code read). At most `FACTORY_WIP_PRS` PRs in flight; two failed checks park a PR. Its `PLAYBOOK.md` (one
+  + code read). At most `FACTORY_WIP_PRS` PRs in flight; two failed checks park a PR, and it goes back only with a cause
+  and a change (`unstick.sh`). You can approve one page per milestone instead of each design (`pack.sh`, off by default). Its `PLAYBOOK.md` (one
   section per station), `stations.tsv`, `config.sh`, role notes, and the bookkeeping scripts (claim, gate,
   verdict, ship, release, milestones/ETA and the stuck report...). Scripts keep the books, agents do the thinking.
   `CHANGELOG.md` and `changelog/` say why each rule exists. A marketing line is planned.

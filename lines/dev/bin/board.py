@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import boardlib as b  # noqa: E402
+import milestones as ms  # noqa: E402
 
 BIN = os.path.dirname(os.path.abspath(__file__))
 FACTORY = os.path.dirname(BIN)
@@ -35,7 +36,8 @@ class GhError(Exception):
 def config():
     keys = ["FACTORY_REPO", "FACTORY_OWNER", "FACTORY_WIP_OPUS", "FACTORY_WIP_SONNET", "FACTORY_ETA_DEFAULT_H",
             "FACTORY_GOAL_ORDER", "FACTORY_MAX_ROUNDS", "FACTORY_STUCK_NEEDS_HUMAN_H", "FACTORY_STUCK_BUILD_H",
-            "FACTORY_STUCK_STAGE_H", "FACTORY_STUCK_PREREADY_D", "FACTORY_NEAR_DUE_DAYS"]
+            "FACTORY_STUCK_STAGE_H", "FACTORY_STUCK_PREREADY_D", "FACTORY_NEAR_DUE_DAYS",
+            "FACTORY_APPROVAL", "FACTORY_STUCK_ONCE"]
     # $STATE/project.env (a temporary hold such as WIP 0) overrides config.sh, as lib.sh does
     script = f'. "{FACTORY}/config.sh"; p="$(git -C "{FACTORY}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/factory/project.env"; [ -f "$p" ] && . "$p"; ' + "; ".join(f'printf "%s\\n" "${{{k}:-}}"' for k in keys)
     vals = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout.split("\n")
@@ -299,6 +301,10 @@ def collect(cfg, now_):
     tz = now_.tzinfo
     samples = history(cfg, now_)
     issues = open_issues(cfg)
+    con = ms.connect(os.path.join(state_dir(), "ledger.db"))
+    packs = cfg["FACTORY_APPROVAL"] == "pack"
+    if packs:
+        issues = ms.valid_only(con, issues)
     dated = [i for i in issues if due_of(i)]
     cache = state_json("stuck/since.json", {})
     etas = compute(cfg, dated, samples, now_, cache)
@@ -353,13 +359,49 @@ def collect(cfg, now_):
     t = {"needs_human_h": float(cfg["FACTORY_STUCK_NEEDS_HUMAN_H"] or 24), "build_h": float(cfg["FACTORY_STUCK_BUILD_H"] or 8),
          "stage_h": float(cfg["FACTORY_STUCK_STAGE_H"] or 12), "preready_d": float(cfg["FACTORY_STUCK_PREREADY_D"] or 3),
          "max_rounds": int(cfg["FACTORY_MAX_ROUNDS"] or 2)}
-    items = b.stuck_items(rows, prs, read_runs(), fc, t, now_)
+    if packs:
+        t["no_lane"] = "ready, but its milestone has no approved pack, or it has no design:ok or size label, so no build lane can claim it"
+    runs = read_runs()
+    for r in rows:
+        last = (b._last_run(runs, f"pr#{r['pr']}") or b._last_run(runs, f"issue#{r['number']}")) if r["stage"] in ms.HELD else None
+        r["reason"] = f"{last['station']}:{last['result']} {last.get('note') or ''}".strip() if last else ""
+    ms.sync_blocks(con, rows, held_stations(now_))
+    waiting = ms.packs_waiting(con) if packs else []
+    items = b.stuck_items(rows, prs, runs, fc, t, now_)
+    items += b.milestone_items(rows, waiting, finished(cfg, con, runs, now_), now_)
     items += b.wip_hold_items({"opus": cfg["FACTORY_WIP_OPUS"], "sonnet": cfg["FACTORY_WIP_SONNET"]}, now_)
-    write_board(cfg, rows, items, fc, now_, samples)
+    write_board(cfg, rows, items, fc, now_, samples, waiting)
     return items, fc, {"dated": dated, "etas": etas, "samples": samples}
 
 
-def write_board(cfg, rows, items, fc, now_, samples=()):
+def held_stations(now_):
+    """[(station, until)] of the stations that wait after failures of the machine (run-end.sh writes nhip/<key>.hold)."""
+    folder, out = os.path.join(state_dir(), "nhip"), []
+    for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if f.endswith(".hold"):
+            try:
+                with open(os.path.join(folder, f)) as h:
+                    until = datetime.fromtimestamp(int(h.read()), now_.tzinfo)
+            except (OSError, ValueError):
+                continue
+            if until > now_:
+                out.append((f[:-5], until.strftime("%d %b %H:%M")))
+    return out
+
+
+def finished(cfg, con, runs, now_):
+    """Milestones that passed their last check and that the owner has not heard of: once their release is through (or did not start in 6 hours)."""
+    out = []
+    for r in con.execute("select ref, at, said from approvals where kind = 'final' and state = 'pass' and told = ''").fetchall():
+        m = gh_json([f"repos/{cfg['FACTORY_REPO']}/milestones/{r['ref']}"]) or {}
+        v = re.search(r"^Version: *([0-9.]+) *$", (m.get("description") or "").replace("\r", ""), re.M)
+        through = not v or any(x.get("station") == "release" and x.get("ref") == f"v{v[1]}" for x in runs)
+        if through or now_ - ts(r["at"], now_.tzinfo) > timedelta(hours=6):
+            out.append({"number": int(r["ref"]), "title": m.get("title") or r["said"]})
+    return out
+
+
+def write_board(cfg, rows, items, fc, now_, samples=(), waiting=()):
     """$STATE/board.json, the bot-board/1 snapshot the Bot Metrics plugin shows (spec in the plugin repo)."""
     ms = gh_json([f"repos/{cfg['FACTORY_REPO']}/milestones?state=open&per_page=100"], paginate=True)
     by_title = {f["milestone"]: f for f in fc}
@@ -392,6 +434,8 @@ def write_board(cfg, rows, items, fc, now_, samples=()):
         if d in per_day:
             per_day[d] += 1
     save_json("board.json", {"schema": "bot-board/1", "time": now_.isoformat(), "milestones": milestones, "tasks": tasks,
+                             "approval": cfg["FACTORY_APPROVAL"] or "issue",
+                             "packs": [{"milestone": p["milestone"], "version": p["version"], "since": p["since"]} for p in waiting],
                              "done_per_day": [{"date": d, "count": c} for d, c in per_day.items()]})
 
 
@@ -408,9 +452,14 @@ def flow(cfg, now_):
         return None
 
 
-def report(items, fc, last, today, fl=None):
+def report(items, fc, last, today, fl=None, once=False):
     fresh, still = b.diff_report(items, last, today)
-    groups = [("Parked", lambda i: i["kind"] == "parked"),
+    quiet = [i for i in still if i["kind"] not in b.TODO] if once else []
+    still = [i for i in still if i not in quiet]
+    groups = [("Milestone finished", lambda i: i["kind"] == "milestone-done"),
+              ("Waits for the owner", lambda i: i["kind"] == "pack-waiting"),
+              ("Only parked work left", lambda i: i["kind"] == "milestone-parked"),
+              ("Parked", lambda i: i["kind"] == "parked"),
               ("Late", lambda i: i["kind"] in ("eta-slipped", "milestone-late")),
               ("Other stuck", lambda i: True)]
     shown, lines = set(), []
@@ -422,12 +471,16 @@ def report(items, fc, last, today, fl=None):
         for i in part:
             shown.add(i["key"])
             where = i["url"] or i["ref"]
-            if "first_seen" in i:
+            if i["kind"] in ("milestone-done", "pack-waiting", "milestone-parked"):
+                lines.append(f"- {i['milestone']}: {i['reason']}")
+            elif "first_seen" in i:
                 lines.append(f"- {where} still stuck since {i['first_seen']} ({i['kind']})")
             else:
                 lines.append(f"- {where} · {i['milestone'] or '(no milestone)'} · {i['stage']} {i['age_h']}h · "
                              f"{i['kind']}: {i['reason']} · who: {i['who']}")
         lines.append("")
+    if quiet:
+        lines += [f"{len(quiet)} more were reported before and nothing about them is new (factory/bin/unstick.sh list).", ""]
     if fl:
         lines.append("## Flow")
         lines.append("- " + b.flow_line(fl[0], fl[1], FLOW_DAYS) + (" (more comes in than gets done: park follow-ups and factory work in Later, PLAYBOOK §Triage)" if b.flow_is_growing(fl[0], fl[1], FLOW_DAYS) else ""))
@@ -447,14 +500,21 @@ def cmd_stuck(cfg, a):
     if a.mark_reported:
         current = state_json("stuck/current.json", {"items": []})
         save_json("stuck/last.json", b.remember(current["items"], last, today))
+        con = ms.connect(os.path.join(state_dir(), "ledger.db"))
+        for i in current["items"]:
+            if i["kind"] == "pack-waiting":
+                con.execute("update approvals set told = ? where kind = 'pack' and state = 'sent' and ref = ?", (ms.now(), i["milestone"]))
+            if i["kind"] == "milestone-done":
+                con.execute("update approvals set told = ? where kind = 'final' and state = 'pass' and ref = ?", (ms.now(), i["reason"].split()[-1]))
         return 0
+    once = cfg["FACTORY_STUCK_ONCE"] != "0"
     items, fc, ctx = collect(cfg, now_)
     save_json("stuck/current.json", {"time": now_.isoformat(), "items": [dict(i, due=i["due"].isoformat() if i["due"] else None) for i in items]})
     if a.precheck:
         near = int(cfg["FACTORY_NEAR_DUE_DAYS"] or 7)
-        daily = (now_.hour, now_.minute) >= (8, 40) and b.should_run("daily", items, last, today, near)
+        daily = (now_.hour, now_.minute) >= (8, 40) and b.should_run("daily", items, last, today, near, once)
         return 0 if daily or b.should_run("hourly", items, last, today, near) else 1
-    print(report(items, fc, last, today, flow(cfg, now_)))
+    print(report(items, fc, last, today, flow(cfg, now_), once))
     write_etas(cfg, ctx["dated"], ctx["etas"], ctx["samples"], now_)  # once per report: keeps the issues' ETA lines fresh
     return 0
 

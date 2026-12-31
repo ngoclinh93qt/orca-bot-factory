@@ -67,6 +67,9 @@ test('cards: column, holder, words and rounds', () => {
     [12, 'build', 'Jared', 'Working on it now', 'run', 1], [20, 'build', 'Monica', 'Needs your decision', 'needs', 0],
     [21, 'build', 'Monica', 'Parked after its check rounds', 'stuck', 0], [22, 'idea', 'Monica', 'Waits for #21, which is stuck', 'stuck', 0]])
   assert.equal(cards[1].url, '')
+  const ready = [{ ...b.tasks[0], stage: 'ready', stuck: ['no-lane'] }]
+  const words = (byPack: boolean) => cardsOf(ready, [], [], [], [], byPack).map((c) => [c.doing, c.tone])[0]
+  assert.deepEqual([words(false), words(true)], [['Needs your design:ok', 'needs'], ['Waits for its milestone to be approved', '']])
   assert.equal(currentMilestone(b.milestones)!.title, 'M1')
   assert.equal(boardTasks('{'), null)
   const merged = mergedCards([line(1, 'shipper', 'pr#30', 'merged'), line(2, 'shipper', 'pr#31', 'merged'), line(-60 * 24 * 9, 'shipper', 'pr#5', 'merged')], ['Smoother voice (#30)'], 'Laurie', NOW, 'acme/app')

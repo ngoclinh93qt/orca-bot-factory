@@ -79,4 +79,11 @@ check "K5 has-medic stays asleep" 1 "$(medic)"
 check "K5 two comments (verdict, hand-off)" $((before + 2)) "$(ncomments)"
 case "$(tail -n1 "$FAKE/comments")" in *Monica*) ok=yes ;; *) ok=no ;; esac; check "K5 hands to Monica" yes "$ok"
 
+# K6: after unstick.sh the rounds start afresh, but only when the book knows of it.
+stage check; jq -n '"<!-- factory:check:changes -->\nold", "<!-- factory:unstuck cause=plan -->\nchanged"' >"$FAKE/comments"
+out="$("$bin/verdict.sh" 7 check changes "" "$HEAD_SHA" 2>&1)"; check "K6 a comment alone resets nothing: parked" "PR=7 STATION=check VERDICT=parked ROUNDS=2" "$out"
+python3 "$bin/milestones.py" "$st/ledger.db" fix issue#9 plan "another approach" 0
+stage check; jq -n '"<!-- factory:check:changes -->\nold", "<!-- factory:unstuck cause=plan -->\nchanged"' >"$FAKE/comments"
+out="$("$bin/verdict.sh" 7 check changes "" "$HEAD_SHA" 2>&1)"; check "K6 fixed: the first round again" "PR=7 STATION=check VERDICT=changes ROUNDS=1" "$out"
+
 [ "$fails" -eq 0 ] && echo "all ok" || { echo "$fails failed"; exit 1; }

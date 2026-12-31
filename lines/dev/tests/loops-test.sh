@@ -39,8 +39,18 @@ chk no-verdict; out="$(after)"
 check "the second one parks the PR" "parked pr#7: 2 checks in a row ended without a verdict" "$out"
 check "and its issue; the old stage is gone" "factory:parked factory:parked" "$(cat "$tmp/l7") $(cat "$tmp/l9")"
 check "with one comment and one log line" "1 1" "$(grep -c '^pr comment 7' "$LOG") $(grep -c '"parked:no-verdict"' "$runs")"
-check "the counts start afresh" "0/2 0/8" "$(show no-verdict) $(show runs)"
+check "a park alone does not forget the counts" "2/2 3/8" "$(show no-verdict) $(show runs)"
+check "FACTORY_UNSTICK=0: it does, as before" "0/2 0/8" "$(FACTORY_UNSTICK=0 show no-verdict) $(FACTORY_UNSTICK=0 show runs)"
+check "the park is in the book, with its reason" "issue#9 stuck 2 checks in a row ended without a verdict" "$(python3 "$bin/milestones.py" "$S/ledger.db" blocks | awk -F'\t' '{ print $1, $2, $5 }')"
 after >/dev/null; check "a parked task is not parked twice" 1 "$(grep -c '"parked:' "$runs")"
+
+line unstick issue#9 unstuck:check
+check "unstuck: each kind afresh, runs go on with 4 more" "0/2 3/12" "$(show no-verdict) $(show runs)"
+chk no-verdict; line unstick issue#9 unstuck:check
+check "only once" "1/2 4/12" "$(show no-verdict) $(show runs)"
+new; build issue#9; chk no-verdict; line loops pr#7 parked:no-verdict; line stage issue#9 rework
+check "moved on by hand before: everything afresh" "0/2 0/8" "$(show no-verdict) $(show runs)"
+check "task: refs, runs, tokens since the beginning" "issue#9 pr#7,2,2000000" "$("$bin/loops.sh" task issue#9 | paste -sd, -)"
 
 # The second: passes the check, main moves, built and checked again.
 new; build issue#9; chk pass; build; chk pass; after >/dev/null

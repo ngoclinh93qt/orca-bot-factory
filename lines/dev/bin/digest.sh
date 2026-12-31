@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Daily summary (lean flow, 2026-12-07): one read-only comment on the digest issue (GitHub mobile notifies you).
-# Nothing in it asks the owner anything: the owner's only decision is the design batch Monica sends.
+# Nothing in it asks the owner anything: the owner decides on the design batch, or the milestone packs (FACTORY_APPROVAL=pack), that Monica sends.
 # Sections: shipped (merged in 24 h), released (release runs in 24 h), parked PRs with the reason (last check send-back),
 # "Real Mac" lines of the designs closed in 24 h (checked on the owner's Mac, never blocking), proposals waiting for the
 # next design batch (factory:idea), then the pipeline counts.
@@ -28,7 +28,11 @@ none() { local t; t="$(cat)"; if [ -n "$t" ]; then printf '%s\n' "$t"; else echo
 	{ gh issue list -R "$FACTORY_REPO" --state closed --search "closed:>=$since" --limit 100 --json number,title,body \
 		| jq -r '.[] | (.body // "" | [match("(?:^|\\n)Real Mac: *([^\\n]+)").captures[0].string] | first // "") as $r
 			| select($r != "" and ($r | ascii_downcase | startswith("none") | not)) | "- #\(.number) \(.title): \($r)"' || true; } | none
-	echo; echo "### Proposals for the next design batch"
+	if [ "${FACTORY_APPROVAL:-issue}" = pack ]; then
+		echo; echo "### Small fixes Monica approved"
+		{ book small-list 24 | awk -F'\t' '{ print "- #" $1 " " $2 }' || true; } | none
+	fi
+	echo; echo "### Proposals $([ "${FACTORY_APPROVAL:-issue}" = pack ] && echo "not planned yet" || echo "for the next design batch")"
 	{ gh issue list -R "$FACTORY_REPO" --state open --label factory:idea --limit 50 --json number,title \
 		| jq -r '.[] | "- #\(.number) \(.title)"' || true; } | none
 	echo; echo "### In the pipeline"

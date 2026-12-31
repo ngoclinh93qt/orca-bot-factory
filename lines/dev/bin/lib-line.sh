@@ -5,7 +5,7 @@ mkdir -p "$STATE_DIR/qa" "$STATE_DIR/digest"
 # A bookkeeping script started from a worktree (a PR branch, a stale main checkout) runs as it is on the newest origin/main instead (#195).
 # FACTORY_LEDGER_DIRECT runs the called copy: factory/tests, and one production call, bot-workspace.sh releasing the lease of a run
 # its sign-in check stopped (#253); origin may be unreachable there, and `lease.sh done` only removes that run's own lease file.
-case " verdict.sh stage.sh label.sh ship.sh claim.sh lease.sh still-mine.sh mouse.sh artifact.sh real-use-ready.sh menu.sh gate.sh open-pr.sh " in *" ${0##*/} "*)
+case " verdict.sh stage.sh label.sh ship.sh claim.sh lease.sh still-mine.sh mouse.sh artifact.sh real-use-ready.sh menu.sh gate.sh open-pr.sh pack.sh unstick.sh milestone.sh " in *" ${0##*/} "*)
 	if [ -z "${FACTORY_LEDGER_SHA:-}" ] && [ -z "${FACTORY_LEDGER_DIRECT:-}" ]; then
 		if [ -x "$STATE_DIR/bin/ledger.sh" ] || bash "$FACTORY_DIR/bin/ledger.sh" install; then
 			[ ! -L "$STATE_DIR/bin/${0##*/}" ] || FACTORY_REPO_ROOT="$REPO_ROOT" exec "$STATE_DIR/bin/${0##*/}" "$@"
@@ -89,6 +89,49 @@ prs_in_flight() { # -> work in flight: open PRs at a factory stage that still ne
 		| [.[] | (.headRefName // "") | capture("^factory/(?<n>[0-9]+)-")? | .n] as $has
 		| $n + ($b | split("\n") | map(select(length > 0 and (. as $x | $has | index($x) | not))) | length)' <<<"$prs"
 }
+book() { python3 "$FACTORY_DIR/bin/milestones.py" "$STATE_DIR/ledger.db" "$@"; } # the approvals and what is blocked (milestones.py)
+task_ref() { # kind num -> issue#<n>, the name a task has in the book; a PR that closes no issue keeps its own
+	local i=""; [ "$1" != pr ] || i="$(issue_of_pr "$2" 2>/dev/null || true)"
+	if [ "$1" = pr ] && [[ ! "$i" =~ ^[0-9]+$ ]]; then echo "pr#$2"; else echo "issue#${i:-$2}"; fi
+}
+parked_task() { # issue reason...: a script parked it; it waits in the book for a cause (unstick.sh). Never stops the caller.
+	[ "${FACTORY_UNSTICK:-1}" = 0 ] || [ -z "$1" ] || book block "issue#$1" stuck Monica "${*:2}" || true
+}
+before_stage() { # kind num stage: stage.sh asks. Stuck work goes back to the bots only through unstick.sh, with the cause and what was changed.
+	[ "${FACTORY_UNSTICK:-1}" != 0 ] || return 0
+	case "$3" in ready | building | rework | check | review | qa) ;; *) return 0 ;; esac
+	local ref; ref="$(task_ref "$1" "$2")"
+	! book is-stuck "$ref" || die "$ref is stuck: running it again unchanged gets stuck again. See factory/bin/unstick.sh show ${ref#*#}, then unstick.sh fix ${ref#*#} <cause> \"<what you changed>\""
+	book unblock "$ref" decision unclear
+}
+open_issues() { # the owner's open issues as JSON. With FACTORY_APPROVAL=pack, design:ok is there only where an approved pack covers it.
+	gh issue list -R "$FACTORY_REPO" --state open --author "$FACTORY_OWNER" --limit 500 --json "number,labels,milestone${1:+,$1}" --jq . \
+		| if [ "${FACTORY_APPROVAL:-issue}" = pack ]; then book filter; else cat; fi
+}
+milestone_queue() { # lane: ready_issues with FACTORY_ONE_MILESTONE=2. Hotfixes, then the current milestone (what blocks most first), then, only
+	# when this lane can take nothing there, work of the next approved milestone: at most FACTORY_SPILL_WIP open, and only where the
+	# design's "Area:" shares no files with an open PR.
+	local lane="$1" q n waits free="" out prs
+	q="$(open_issues body | book queue "$lane" "${FACTORY_GOAL_ORDER:-G1 G2 G3 G4}" "${FACTORY_APPROVAL:-issue}")" || return 1
+	pick() { awk -F'\t' -v w="$1" '$1 == w { print $2 }' <<<"$q"; }
+	pick hotfix; pick current
+	for n in $(pick hotfix) $(pick current); do
+		# Free when it waits for nothing. Unreadable: a network error must not send the lane to other work.
+		if ! waits="$(deps_open "$n" </dev/null)" || [ -z "$waits" ]; then free=1; break; fi
+	done
+	[ -z "$free" ] || return 0
+	out="$(pick out | wc -l)"
+	[ "$out" -lt "${FACTORY_SPILL_WIP:-1}" ] && [ -n "$(pick spill)" ] || return 0
+	prs="$(gh pr list -R "$FACTORY_REPO" --state open --limit 200 --json number,headRefName,files)" || return 1
+	python3 "$FACTORY_DIR/bin/milestones.py" spill <(printf '%s\n' "$q") <<<"$prs"
+}
+hotfix_ready() { # lane: exit 0 when a hotfix waits that this lane can start now (used with FACTORY_ONE_MILESTONE=2, where it goes before returned work)
+	local n waits
+	for n in $(open_issues body | book queue "$1" "" "${FACTORY_APPROVAL:-issue}" | awk -F'\t' '$1 == "hotfix" { print $2 }'); do
+		waits="$(deps_open "$n" </dev/null)" && [ -z "$waits" ] && return 0
+	done
+	return 1
+}
 ready_issues() { # lane -> the lane's ready issue numbers in claim order: goal rank of the milestone (FACTORY_GOAL_ORDER,
 	# from the "G<n>" first word of its title; none or unranked last), then milestone due date (none last), then number.
 	# Only approved designs (design:ok) with a size; the size picks the lane (chore/small -> sonnet, large -> opus). Epics and parked ideas never.
@@ -97,8 +140,10 @@ ready_issues() { # lane -> the lane's ready issue numbers in claim order: goal r
 	# open issue. A milestone left with only parked, needs-human, undesigned or blocked work does not stop the line: the next one is
 	# current until that work is ready again. `hotfix` issues then come first, whatever their milestone.
 	local lane="$1" rows cur="" found="" n l st title waits
+	# FACTORY_ONE_MILESTONE=2: milestone_queue above.
 	case "$lane" in sonnet|opus) ;; *) return 0 ;; esac
-	rows="$(gh issue list -R "$FACTORY_REPO" --state open --author "$FACTORY_OWNER" --limit 500 --json number,labels,milestone --jq . \
+	[ "${FACTORY_ONE_MILESTONE:-0}" != 2 ] || { milestone_queue "$lane"; return; }
+	rows="$(open_issues \
 		| jq -r --arg order "${FACTORY_GOAL_ORDER:-G1 G2 G3 G4}" '
 		def has($l): any(.labels[]; .name == $l);
 		($order | split(" ")) as $o

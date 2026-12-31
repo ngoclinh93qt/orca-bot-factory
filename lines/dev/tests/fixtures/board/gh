@@ -36,6 +36,8 @@ if "-X" in args:
     with open(os.path.join(fix, "calls.log"), "a") as f:
         f.write(f"{verb} {[a for a in args if a.startswith('repos/')][0]}\n")
     print("{}"); sys.exit(0)
+m = re.search(r"/milestones/(\d+)$", line)
+if m: out(next((x for x in load("milestones.json") if x.get("number") == int(m[1])), {})); sys.exit(0)
 if "/milestones" in line: out(load("milestones.json")); sys.exit(0)
 if "pulls?state=open" in line: out(load("pulls.json")); sys.exit(0)
 m = re.search(r"commits/([0-9a-f]+)$", line)

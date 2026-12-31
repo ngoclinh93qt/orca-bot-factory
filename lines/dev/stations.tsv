@@ -18,6 +18,7 @@ build-sonnet-2	Dinesh	Build (Sonnet, lane 2)	sonnet:sonnet	medium	*/5 * * * *	10
 build-sonnet-3	Dinesh	Build (Sonnet, lane 3)	sonnet:sonnet	medium	*/5 * * * *	10	has-work.sh sonnet	builder-sonnet	-
 check	Gilfoyle	Check (large)	codex:gpt-6.3-astra,opus:opus,fable:claude-fable-5-2	high	*/5 * * * *	10	solo.sh check-small next-pr.sh check large	checker	-
 check-small	Gilfoyle	Check (small)	sonnet:sonnet,opus:opus	medium	*/5 * * * *	10	solo.sh check next-pr.sh check small	checker	-
+milestone-check	Gilfoyle	Last check of a milestone	opus:opus,sonnet:sonnet	high	25,55 * * * *	10	solo.sh check solo.sh check-small milestone.sh next	milestone	the last check of a milestone: follow the PLAYBOOK section "Milestone check"
 ship	Laurie	Ship	script:-	-	*/5 * * * *	10	next-pr.sh approved	shipper	ship.sh
 release	Laurie	Release to itch	sonnet:sonnet	low	*/5 * * * *	10	has-release.sh	shipper	the itch release: follow the PLAYBOOK section "Shipper" (Release to itch)
 digest	Laurie	Digest	script:-	-	0 21 * * *	720	-	shipper	digest.sh

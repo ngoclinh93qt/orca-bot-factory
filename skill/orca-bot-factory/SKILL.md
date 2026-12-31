@@ -82,7 +82,7 @@ Commit the change, then rerun `factory/bin/setup-bots.sh`. A new section also ne
 6. Out of model limit: `factory/bin/codex-limited.sh`, `fable-limited.sh` or `claude-limited.sh` (the 5-hour and
    weekly limit of the whole Claude account) exits 0 while limited, and the chain then moves to its next model; with
    every model out, the slot is skipped (`skip-limited`).
-7. Dev line: only `design:ok` issues with a size label are built, and at most `FACTORY_WIP_PRS` PRs are in flight.
+7. Dev line: only `design:ok` issues with a size label are built (with `FACTORY_APPROVAL=pack`, only where the milestone's page is approved: `pack.sh`), and at most `FACTORY_WIP_PRS` PRs are in flight.
    `factory/bin/stuck.sh` lists what is stuck; `factory/bin/dead-claims.sh` lists dead build claims.
 
 ## Start a new line (for example marketing)
