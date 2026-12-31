@@ -1,4 +1,7 @@
-# Dev line configuration (example values from Puff). The Improver may propose changes here (except the safety limits, see PLAYBOOK §Improver).
+# Dev line configuration: the defaults (example values from Puff). An update replaces this file. Put your values in factory/local/config.sh,
+# only the ones that differ: it is loaded at the end of this file. The Improver may propose changes there (except the safety limits, see PLAYBOOK §Improver).
+# The next line remembers the settings written ${X:-...} below that the caller set for one command: they win over local/config.sh too.
+_fl_env=""; for _fl_v in $(sed -nE 's/^(FACTORY_[A-Z0-9_]+)="\$\{FACTORY_[A-Z0-9_]+:-.*/\1/p' "${BASH_SOURCE[0]}"); do if [ -n "${!_fl_v:-}" ]; then printf -v _fl_q '%s=%q;' "$_fl_v" "${!_fl_v}"; _fl_env="$_fl_env$_fl_q"; fi; done
 FACTORY_REPO="acme/app"
 FACTORY_OWNER="acme"
 FACTORY_BASE="main"
@@ -57,3 +60,6 @@ FACTORY_BUDGET_MAX_AGE_H="${FACTORY_BUDGET_MAX_AGE_H:-24}"   # budget.sh: Bot Me
 FACTORY_HANDOFF_IDLE_MIN="${FACTORY_HANDOFF_IDLE_MIN:-0}"   # handoff.sh (#5): a run that resumes after a pause this long (minutes; the prompt cache lives 5, or 60 with the long cache) stops and leaves a note for a fresh run; 0 = off
 FACTORY_SHARED_TARGET="target"                      # the worktree build folder shared through the build pool (build-slot.sh; Rust: target); empty = none
 FACTORY_CHAT_LANGUAGE="Vietnamese"                  # the language of the end-of-run summary sent to the owner's chat
+
+# --- Your values (keep this last) ---
+_fl_f="$(dirname "${BASH_SOURCE[0]}")/local/config.sh"; if [ -f "$_fl_f" ]; then . "$_fl_f"; eval "$_fl_env"; fi

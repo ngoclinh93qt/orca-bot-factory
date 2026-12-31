@@ -21,6 +21,8 @@
 # removed first; while a release waits for the guest ($STATE/vm/release-wants, under an hour old) only FACTORY_VM_FOR=release
 # gets it.
 # Test: factory/tests/vm-test.sh (FACTORY_TART and FACTORY_VM_SSH point at fakes there).
+# Yours instead of this example: factory/local/hooks/vm.sh (it is run under this file's name, so `dirname "$0"` is still factory/bin).
+_fl_h="$(dirname "$0")/../local/hooks/vm.sh"; case "${BASH_SOURCE[0]}" in */local/hooks/*) ;; *) [ ! -f "$_fl_h" ] || FL_HOOK="$_fl_h" exec bash -c '. "$FL_HOOK"' "$0" "$@" ;; esac
 . "$(dirname "$0")/lib.sh"
 TART="${FACTORY_TART:-tart}"; SSH="${FACTORY_VM_SSH:-ssh}"
 IMAGE="${FACTORY_VM_IMAGE:-tart-qa27}"; MAX="${FACTORY_VM_MAX:-1}"; WAIT="${FACTORY_VM_BOOT_WAIT:-180}"

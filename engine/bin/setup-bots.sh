@@ -38,7 +38,7 @@ mk() { # bot name agent model effort trigger grace precheck section task
 		--prompt "$prompt" --json >/dev/null && echo "created $name"
 }
 suffix() { case "$1" in codex) echo " (GPT fallback)" ;; omp) echo " (API key fallback)" ;; opus) echo " (Opus fallback)" ;; *) echo " ($1 fallback)" ;; esac; }
-rows() { grep -v '^#' "$FACTORY_DIR/stations.tsv" | grep -v '^$'; }
+rows() { python3 -I "$FACTORY_DIR/bin/local.py" stations | grep -v '^#' | grep -v '^$'; } # the default table with factory/local/ over it
 
 if [ "$MODE" = nhip ]; then
 	# Remove the old station automations first, then turn on Nhịp, so two schedules never dispatch at once.

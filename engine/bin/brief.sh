@@ -12,8 +12,8 @@ S="$(git -C "$R" rev-parse --path-format=absolute --git-common-dir)/factory"
 # Launchers that run scripts as they are on origin/<base> (outside every worktree): refresh them every run.
 [ ! -f "$F/bin/ledger.sh" ] || bash "$F/bin/ledger.sh" install || echo "factory: warning: could not install the bookkeeping launchers in $S/bin" >&2
 [ ! -f "$F/bin/nhip.sh" ] || bash "$F/bin/nhip.sh" install || echo "factory: warning: could not install Nhịp's launcher $S/bin/nhip.sh" >&2
-sec() { # print every "## …" section of the PLAYBOOK whose heading matches the regex
-	awk -v re="$1" '/^## /{p = ($0 ~ re)} p' "$F/PLAYBOOK.md"
+sec() { # every "## …" section of the PLAYBOOK, and of your factory/local/PLAYBOOK.md, whose heading matches the regex
+	python3 -I "$F/bin/local.py" playbook "$1"
 }
 heads='^## Stages'; agents=1; skip=""
 if [ -f "$F/brief.tsv" ]; then
@@ -31,16 +31,17 @@ agents_md() { # AGENTS.md without the skipped sections, then the headings left o
 	grep -E "$skip" "$R/AGENTS.md" | sed 's/^## /  /'
 	echo ")"
 }
-config_sh() { # config.sh values without the comments; the Improver edits the file, so it gets it whole
-	if [ "$st" = improver ]; then cat "$F/config.sh"; else grep -v '^#' "$F/config.sh" | sed -E 's/[[:space:]]+#.*$//'; fi
+config_sh() { # config.sh values without the comments; the Improver proposes changes to them, so it gets them whole
+	if [ "$st" = improver ]; then cat "$1"; else grep -v '^#' "$1" | grep -v '^_fl_' | sed -E 's/[[:space:]]+#.*$//'; fi
 }
 # The launchers installed above: the run calls these as $S/bin/<script> (main's copy, whatever branch is checked out).
 linked="$(find "$S/bin" -maxdepth 1 -type l -name '*.sh' 2>/dev/null | sed 's#.*/##' | sort | tr '\n' ' ' | sed 's/ $//' | sed 's/ /, /g' || true)"
 if [ -n "$linked" ]; then echo "STATE=$S (call $linked as $S/bin/<script>)"; else echo "STATE=$S"; fi; echo
 echo "===== factory/RUN.md"; cat "$F/RUN.md"
 [ -f "$F/RUN-line.md" ] && { echo; echo "===== factory/RUN-line.md"; cat "$F/RUN-line.md"; }
-echo; echo "===== factory/config.sh"; config_sh
-[ -f "$F/roles/$st.md" ] && { echo; echo "===== factory/roles/$st.md"; cat "$F/roles/$st.md"; }
+echo; echo "===== factory/config.sh"; config_sh "$F/config.sh"
+[ -f "$F/local/config.sh" ] && { echo; echo "===== factory/local/config.sh (this project's values: they win)"; config_sh "$F/local/config.sh"; }
+if [ -f "$F/roles/$st.md" ] || [ -f "$F/local/roles/$st.md" ]; then echo; echo "===== factory/roles/$st.md"; python3 -I "$F/bin/local.py" text "roles/$st.md"; fi
 echo; echo "===== factory/PLAYBOOK.md (only the sections of station $st)"; sec "$heads"
 if [ "$agents" = 1 ] && [ -f "$R/AGENTS.md" ]; then echo; echo "===== AGENTS.md"; agents_md
 elif [ "$agents" = 1 ]; then echo; echo "(No AGENTS.md at the repo root.)"
