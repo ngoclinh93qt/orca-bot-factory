@@ -62,13 +62,14 @@ The repo has an **engine** shared by every line of work, and **lines**, each a p
   `bots/claude-settings.json`: a lean `.claude/settings.json` for each Claude bot (fewer plugins, tools and MCP
   servers loaded into every call; see [docs/INSTALL.md](docs/INSTALL.md), step 4).
 - `skill/orca-bot-factory/`: a skill that lets your agent install, run and fix the factory, or start a new line.
-- `install.sh` and `test.sh`: install a line into a repo; run every test of every line.
+- `install.sh`, `update.sh`, `reset.sh`: install a line into a repo, move it to a newer version or back, return your changes to
+  the default. `test.sh` runs every test of every line.
 
 ## Set it up
 
 ```sh
 git clone https://github.com/ngoclinh93qt/orca-bot-factory ~/orca-bot-factory
-~/orca-bot-factory/install.sh --line dev /path/to/your-repo   # then edit factory/config.sh and stations.tsv
+~/orca-bot-factory/install.sh --line dev /path/to/your-repo   # then put your settings in factory/local/config.sh
 cd /path/to/your-repo
 gh auth refresh -s project && factory/bin/setup-github.sh      # labels, board, digest issue, branch protection
 # create the nine bots in Orca, copy their souls and claude-settings.json from bots/
@@ -76,9 +77,15 @@ factory/bin/setup-bots.sh                                      # one scheduler, 
 ```
 
 To update a factory that is already pushed, run `~/orca-bot-factory/update.sh /path/to/your-repo` (or press **Update** in
-the panel): it makes one commit that touches only `factory/` on `origin/<base>`, and the bots use it within 5 minutes. When the
-branch does not take the push, it opens a pull request instead. Scripts and tests are replaced, and so are the playbook, roles
-and stations you have not edited; files you edited and `config.sh` are kept and named.
+the panel): it waits for running work to finish, makes one commit that touches only `factory/` on `origin/<base>`, and the bots
+use it within 5 minutes. When the branch does not take the push, it opens a pull request instead. `factory/` is the default and is
+replaced; what you change lives in `factory/local/` and stays.
+
+```sh
+~/orca-bot-factory/update.sh --check /path/to/your-repo      # what an update would do; changes nothing
+~/orca-bot-factory/update.sh --rollback /path/to/your-repo   # back to the version before, keeping the work done since
+~/orca-bot-factory/reset.sh --list /path/to/your-repo        # what you changed; reset.sh <item> puts one back, --undo returns it
+```
 
 Needs macOS, Orca with Claude Code (Codex optional), `gh`, `jq` and a script that builds and tests
 your project. **The step-by-step guide, including what to adapt from Puff to your project, is in
@@ -92,14 +99,15 @@ steps, for a repository Orca already knows.
 
 1. **This machine**: gh (signed in), jq, git, Python 3, the Orca CLI, Claude Code or Codex.
 2. **Install**: runs `install.sh` for the line you pick, and lists what the dev line still needs.
-   After an update of the plugin, a notification says the repository can follow: press **Update**, or turn on
-   **Update this repository by itself** and every later plugin update reaches the running bots with no step from you.
-3. **Configure and test**: edit `factory/config.sh` and `factory/stations.tsv` in place (the station
+   When there is a new version, one notification says what is new. **Update** brings the plugin and this repository to it,
+   **Preview** shows what would change, **Go back** returns to the version before. **When there is a new version** chooses
+   between telling you (the default), updating by itself when it touches nothing you changed, and doing nothing.
+3. **Configure and test**: edit your settings (`factory/local/config.sh`) and the stations in place (the station
    table is checked before it is saved), then run every factory test.
 4. **The bot team**: which of the nine bots Orca has, and which still need their factory soul. Orca
    lets only you create bots, so the panel gives you a prompt to paste into any bot's chat: it offers
    one card per missing bot, and you press **Create bot** on each. **Apply souls** then writes each
-   bot's SOUL.md (the old one is kept as SOUL.orig.md).
+   bot's SOUL.md (one you edited is kept beside it as SOUL.orig.md). An update replaces only souls you have not edited.
 5. **GitHub**: `setup-github.sh` (labels, board, digest issue, and branch protection on the base branch: a PR with a green gate, no force-push; set `FACTORY_PROTECT_BRANCH=0` in `config.sh` to skip).
 6. **Go live**: once `factory/` is committed and pushed, `setup-bots.sh` creates the one Nhịp
    automation, and a watch that tells you if Nhịp is ever switched off. **Pause** and **Resume** stop
@@ -122,7 +130,7 @@ Everything on the board can be changed, then saved at once:
 - **Agents**: each model in a station's chain says which agent runs it: **Claude Code** (the Claude account, stops at
   its 5-hour/weekly limit), **OMP** (Claude on your Anthropic API key, billed per token and never limited) or **Codex**.
   **Default agent** picks which one runs first (Claude Code is recommended and shown as chosen until the stations have
-  one default; a choice already in `stations.tsv` is shown as it is, and an update of the factory keeps that table), for one station (its drawer), one bot (the bot's drawer: all its
+  one default; a choice of yours is shown as it is, and an update of the factory keeps it), for one station (its drawer), one bot (the bot's drawer: all its
   stations) or every bot (above the board). Between Claude Code and OMP the model keeps its tier (`opus:opus` ⇄
   `omp:anthropic/claude-opus-5-5`); the other models stay as fallbacks, so switching back undoes it.
 - **Chat model**: the bot's drawer also sets the model and effort Orca uses when you chat with that bot
@@ -132,8 +140,9 @@ Everything on the board can be changed, then saved at once:
 
 Nothing else is written until **Review & save**: it runs the same checks as step 3 (each bot in the team, model labels the
 factory knows, 5-field schedules, prechecks in `factory/bin`, unique keys), shows the line-by-line change to
-`factory/stations.tsv` and `factory/team.json` (the team, the columns and which column a station sits in), and is
-refused if either file changed since you opened it. **Save and apply now** writes both files and hands the table to
+the station table and `factory/team.json` (the team, the columns and which column a station sits in), and is
+refused if either file changed since you opened it. **Save and apply now** writes both (your station changes to
+`factory/local/stations.tsv`, the default table stays as it is) and hands the table to
 the running scheduler: Nhịp runs `factory/` from `origin/<base>`, so the saved table also goes to
 `<git dir>/factory/live/stations.tsv`, which `tick.sh` uses from its next tick (within 5 minutes). Once main has the
 same table the copy is dropped; if main's table moves on first, main wins and the copy is dropped. Commit `factory/`

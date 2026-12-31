@@ -8,6 +8,7 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 git init -q "$tmp/repo" && cp -R "$src" "$tmp/repo/factory"
 bin="$tmp/repo/factory/bin"
 state="$tmp/repo/.git/factory"
+mkdir -p "$state"; echo 'FACTORY_WIP_SONNET=1 FACTORY_WIP_OPUS=1' >"$state/project.env" # one slot per lane, whatever config.sh ships
 export FIX="$tmp/issues.json"
 fails=0
 check() { # name expected actual
@@ -21,10 +22,10 @@ gh() {
 		[ "$prev" = --jq ] && q="$a"; [ "$prev" = --label ] && want+=("$a"); prev="$a"
 	done
 	case "$sub" in
-	"pr list") echo "" ;;
+	"pr list") jq -r "${q:-.}" <<<"[]" ;;
 	"issue list")
 		sleep "${GH_SLEEP:-0}"
-		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args "${want[@]}" <"$FIX" | jq -r "$q" ;;
+		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args ${want[@]+"${want[@]}"} <"$FIX" | jq -c 'map(.labels |= map({name:.}))' | jq -r "$q" ;;
 	"issue view") case "$*" in
 		*"--json state"*) [ "$3" != "${GH_FAIL_STATE:-}" ] || { echo "HTTP 503" >&2; return 1; }; echo OPEN ;;
 		*"--json body"*) jq -r --argjson n "$3" '.[]|select(.number==$n)|.body // ""' "$FIX" ;;
@@ -34,7 +35,7 @@ gh() {
 	"api repos/"*"/issues?"*) # issue list over REST: filter by the query's labels=a,b
 		sleep "${GH_SLEEP:-0}"
 		a="${2#*labels=}"; IFS=, read -ra want <<<"${a%%&*}"
-		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args "${want[@]}" <"$FIX" | jq -r "$q" ;;
+		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args ${want[@]+"${want[@]}"} <"$FIX" | jq -r "$q" ;;
 	"api -X")
 		n="$(cut -d/ -f5 <<<"$4")"
 		if [ "$3" = POST ]; then
@@ -48,9 +49,10 @@ gh() {
 	esac
 }
 export -f gh
-issue() { local n="$1"; shift; jq -cn --argjson n "$n" '$ARGS.positional|{number:$n,title:"Task \($n)",labels:.}' --args "$@"; }
+# A designed issue (design:ok) of the size that sends it to its builder:<lane>.
+issue() { local n="$1"; shift; jq -cn --argjson n "$n" '$ARGS.positional|{number:$n,title:"Task \($n)",labels:(.+["design:ok", (if index("builder:opus") then "size:large" else "size:small" end)])}' --args "$@"; }
 fixture() { jq -s . >"$FIX"; }
-labels_of() { jq -r --argjson n "$1" '.[]|select(.number==$n)|.labels|sort|join(",")' "$FIX"; }
+labels_of() { jq -r --argjson n "$1" '.[]|select(.number==$n)|.labels-["design:ok","size:small","size:large"]|sort|join(",")' "$FIX"; }
 count_building() { jq '[.[]|select(.labels|index("factory:building"))]|length' "$FIX"; }
 
 # K1: room left → take the lowest ready issue.
@@ -59,7 +61,7 @@ out="$("$bin/claim.sh" sonnet 2>/dev/null)"; rc=$?
 check "K1 exit 0" 0 "$rc"
 check "K1 takes the lowest issue" 3 "$(sed -n 's/^ISSUE=//p' <<<"$out")"
 check "K1 moves to building" "builder:sonnet,factory:building" "$(labels_of 3)"
-lockf -t 0 "$state/claim-sonnet.lock" true; check "K1 releases the lock on exit" 0 "$?"
+lockf -t 0 "$state/claim.lock" true; check "K1 releases the lock on exit" 0 "$?"
 
 # K2: full → take nothing, log wip-full, the ready issue stays.
 { issue 1 factory:building builder:sonnet; issue 5 factory:ready builder:sonnet; } | fixture
@@ -81,7 +83,7 @@ check "K3 only one issue building" 1 "$(count_building)"
 
 # K4: a lock file left by a dead run (nobody holds it) → no block, the next run still takes work.
 { issue 5 factory:ready builder:sonnet; } | fixture
-touch -t 202001010000 "$state/claim-sonnet.lock"
+touch -t 202001010000 "$state/claim.lock"
 out="$("$bin/claim.sh" sonnet 2>/dev/null)"; rc=$?
 check "K4 takes work despite the old lock" 0 "$rc"
 check "K4 takes issue 5" 5 "$(sed -n 's/^ISSUE=//p' <<<"$out")"
@@ -90,8 +92,8 @@ check "K4 takes issue 5" 5 "$(sed -n 's/^ISSUE=//p' <<<"$out")"
 bad=0
 for r in $(seq 10); do
 	{ issue 5 factory:ready builder:sonnet; issue 6 factory:ready builder:sonnet; } | fixture
-	touch -t 202001010000 "$state/claim-sonnet.lock"
-	pids=(); for i in $(seq 8); do GH_SLEEP=0.3 "$bin/claim.sh" sonnet >/dev/null 2>&1 & pids+=($!); done
+	touch -t 202001010000 "$state/claim.lock"
+	pids=(); for i in $(seq 8); do GH_SLEEP=0.1 "$bin/claim.sh" sonnet >/dev/null 2>&1 & pids+=($!); done
 	ok=0; for p in "${pids[@]}"; do wait "$p" && ok=$((ok+1)); done
 	[ "$ok" -eq 1 ] && [ "$(count_building)" -eq 1 ] || bad=$((bad+1))
 done

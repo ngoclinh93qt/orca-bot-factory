@@ -28,14 +28,24 @@ cd /path/to/your-repo
 ```
 
 This creates `factory/`: the engine and dev line scripts in `factory/bin`, their tests in `factory/tests`, and the
-line's playbook, stations, role notes and a new `config.sh`. To update later, once `factory/` is pushed, run
-`~/orca-bot-factory/update.sh /path/to/your-repo` or press **Update** in the panel: it commits the new version to `origin/<base>`,
-where the bots run it from. Scripts, tests and files you have not edited are replaced; your edited files are kept and named.
+line's playbook, stations, role notes and `config.sh`. All of that is the default, and every update replaces it. **What you
+change goes in `factory/local/`**, which no update writes over:
+
+| File in `factory/local/` | What it does |
+|---|---|
+| `config.sh` | your settings, only the ones that differ; loaded after `factory/config.sh` |
+| `stations.tsv` | your changes to stations: `<key>` TAB `<column>=<value>`…, or `<key>` TAB `off`; the Team panel writes it |
+| `PLAYBOOK.md`, `roles/<station>.md`, `souls/<bot folder>.md` | text added after the default's |
+| `hooks/run-app.sh`, `hooks/ship-release.sh`, `hooks/vm.sh` | how your project runs and ships, used instead of the examples in `factory/bin` |
+| `kept/<path>` | a file an update could not separate from the default; used whole, so it gets no fixes until you reset it |
+
+`factory/bin/local.py list` shows what you changed. An install from before 0.8.0 has these edits inside the default files; the
+first update moves them and says where each went.
 
 ## 2. Point it at your repository
 
 `install.sh` fills `FACTORY_REPO`, `FACTORY_OWNER`, `FACTORY_BASE` and `FACTORY_MAIN_CHECKOUT` from your
-repository. Check them, and edit the rest of `factory/config.sh`:
+repository. Check them in `factory/local/config.sh`, and add there any other setting of `factory/config.sh` you want to change:
 
 | Setting | What to put |
 |---|---|
@@ -112,7 +122,8 @@ so you create them once.
 ## 5. Choose the models
 
 Every scheduled job is one row of `factory/stations.tsv`: which bot runs it, on which schedule, with
-which models, and which script decides whether there is work at all. The `chain` column lists models
+which models, and which script decides whether there is work at all. Change it in the Team panel or in
+`factory/local/stations.tsv`, for example `check` TAB `chain=opus:opus`. The `chain` column lists models
 in order of preference: `fable:claude-fable-5-2,codex:gpt-6.3-astra,opus:opus` means Fable, then GPT
 through Codex when Fable is out of limit, then Opus. **Without Codex, remove the `codex:` entries.**
 A chain may be a single model. A chain of `script:-` runs no model at all: the tick starts the script
@@ -142,7 +153,7 @@ in a chain so it only runs when Claude is out, for example `opus:opus,omp:anthro
    log out of it if you want OMP on the key.
 3. Check it: `omp models anthropic` lists the models, and
    `omp -p --model anthropic/claude-opus-5-5 "say ok"` answers.
-4. Add `omp:anthropic/<model>` to the chains you want (in `stations.tsv` or in the Team panel), commit
+4. Add `omp:anthropic/<model>` to the chains you want (in `local/stations.tsv` or in the Team panel), commit
    and merge `factory/`.
 
 ## 6. Adapt it to your project
@@ -235,6 +246,24 @@ make.
 | Send feedback to the improver | label an issue `factory:feedback`, or tell Monica |
 | Lend QA the real mouse for one run | label the PR `qa:mouse-ok` |
 
+## Update, go back, reset
+
+Once `factory/` is pushed, `~/orca-bot-factory/update.sh /path/to/your-repo` or **Update** in the panel brings it to the version of
+this repository:
+
+- `--check` (**Preview**) says what is new, what of yours is kept and where the default changed under it. It writes nothing.
+- It checks the new version first: syntax, the factory's tests, a trial tick that dispatches nothing.
+- It pauses dispatching and lets running work finish; no run is stopped. After `FACTORY_UPDATE_WAIT_MIN` minutes (30) it gives up
+  for now and says what it waited for. Claims, open PRs, rounds, plans and decisions are not touched.
+- It backs up the commit, the databases, the souls and the bot settings to `.git/factory/backups/` (the last 3), then pushes one
+  commit. A step that fails after that takes the update back by itself. Cut off at any point, run it again.
+- A bot's `SOUL.md` is replaced only when it is one a release shipped. One you edited is kept.
+- `--rollback` (**Go back**) returns to the version before with a new commit. Work and changes made since stay.
+
+`reset.sh --list <repo>` names what you changed as items (`config:FACTORY_WIP_PRS`, `stations:check`, `bot:gilfoyle`, `kept:<path>`…);
+`reset.sh <item> <repo>` returns one to the default and `--all` returns everything but your hooks and which project this is.
+`--check` shows it first, `--undo` takes it back.
+
 ## When something is off
 
 - **Nothing runs:** check that Nhịp is on (`orca automations list`) and that the `paused` file is
@@ -244,3 +273,4 @@ make.
 - **The disk fills up:** each run deletes its worktree when it finishes, and old `bot-*` worktrees are
   swept after `FACTORY_WT_MAX_AGE_HOURS`. Shared build folders are capped by `FACTORY_TARGET_MAX_GB`.
 - **A model is out of limit:** the chain in `stations.tsv` moves to the next model on its own.
+- **"factory/local/stations.tsv cannot be used":** a line there is wrong; the message names it, and the last good table runs on.

@@ -1,4 +1,7 @@
-# Dev line configuration (example values from Puff). The Improver may propose changes here (except the safety limits, see PLAYBOOK §Improver).
+# Dev line configuration: the defaults (example values from Puff). An update replaces this file. Put your values in factory/local/config.sh,
+# only the ones that differ: it is loaded at the end of this file. The Improver may propose changes there (except the safety limits, see PLAYBOOK §Improver).
+# The next line remembers the settings written ${X:-...} below that the caller set for one command: they win over local/config.sh too.
+_fl_env=""; for _fl_v in $(sed -nE 's/^(FACTORY_[A-Z0-9_]+)="\$\{FACTORY_[A-Z0-9_]+:-.*/\1/p' "${BASH_SOURCE[0]}"); do if [ -n "${!_fl_v:-}" ]; then printf -v _fl_q '%s=%q;' "$_fl_v" "${!_fl_v}"; _fl_env="$_fl_env$_fl_q"; fi; done
 FACTORY_REPO="acme/app"
 FACTORY_OWNER="acme"
 FACTORY_BASE="main"
@@ -29,6 +32,7 @@ FACTORY_DISK_WS_IDLE_HOURS="${FACTORY_DISK_WS_IDLE_HOURS:-2}"       # an Orca wo
 FACTORY_DISK_WS_TARGET_IDLE_HOURS="${FACTORY_DISK_WS_TARGET_IDLE_HOURS:-24}"   # the target/ of an open Orca workspace is removed after this long without a build
 FACTORY_DISK_SLOT_IDLE_HOURS="${FACTORY_DISK_SLOT_IDLE_HOURS:-2}"     # a build slot no worktree holds is emptied after this long unused
 FACTORY_GOAL_ORDER="${FACTORY_GOAL_ORDER:-G1 G2 G3 G4}"  # claim order of goal milestones ("G<n> · <slice>"); the owner's decision, a GOALS.md-level change
+FACTORY_UPDATE_WAIT_MIN="${FACTORY_UPDATE_WAIT_MIN:-30}"   # update.sh: how long an update waits for running work to finish before it is put off
 FACTORY_ONE_MILESTONE="${FACTORY_ONE_MILESTONE:-0}"   # 1: builders take new work only from the current milestone (ready_issues in lib-line.sh) until no bot can move it; 0: goal order only, a free lane takes the next milestone's work
 FACTORY_ETA_DEFAULT_H=10          # eta.sh: factory hours from ready to merged when there is no history yet
 FACTORY_STUCK_NEEDS_HUMAN_H=24    # stuck.sh: needs-human older than this many hours
@@ -57,3 +61,6 @@ FACTORY_BUDGET_MAX_AGE_H="${FACTORY_BUDGET_MAX_AGE_H:-24}"   # budget.sh: Bot Me
 FACTORY_HANDOFF_IDLE_MIN="${FACTORY_HANDOFF_IDLE_MIN:-0}"   # handoff.sh (#5): a run that resumes after a pause this long (minutes; the prompt cache lives 5, or 60 with the long cache) stops and leaves a note for a fresh run; 0 = off
 FACTORY_SHARED_TARGET="target"                      # the worktree build folder shared through the build pool (build-slot.sh; Rust: target); empty = none
 FACTORY_CHAT_LANGUAGE="Vietnamese"                  # the language of the end-of-run summary sent to the owner's chat
+
+# --- Your values (keep this last) ---
+_fl_f="$(dirname "${BASH_SOURCE[0]}")/local/config.sh"; if [ -f "$_fl_f" ]; then . "$_fl_f"; eval "$_fl_env"; fi

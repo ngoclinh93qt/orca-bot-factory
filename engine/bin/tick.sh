@@ -7,6 +7,8 @@
 # syntax error (any code other than 1) also becomes an alarm. nhip.sh (#255) first moves the factory's own worktree
 # <checkout>-wt/factory-live to origin/main and runs this file from there, so the tick, the prompts it writes and the prechecks
 # are the merged version; the owner's checkout is not read for scripts. TICK_T0: when nhip.sh started (the budget counts from it).
+#   tick.sh --dry-run  loads everything a tick loads, checks every station's row and names what is due; dispatches and changes
+#                    nothing, takes no lock. Exit 0: this factory/ can run. update.sh asks it before a new version goes to main.
 #   tick.sh --seed   writes .slot = the latest slot for each station that has none (setup-bots.sh calls it when switching to Nhịp,
 #                    so a job the old schedule just ran is not dispatched again).
 # State in $STATE/nhip/ (not committed): <key>.slot, <key>.lease, <key>.wait, slot-wait, last, begin, alarm-last,
@@ -22,7 +24,8 @@ trap 'rc=$?; [ -n "$TICK_DONE" ] || { c="$(git -C "$(dirname "$0")" rev-parse --
 . "$(dirname "$0")/lib.sh"
 N="$STATE_DIR/nhip"; mkdir -p "$N"
 export TICK_T0="${TICK_T0:-$(date +%s)}"
-if [ -z "${TICK_LOCKED:-}" ]; then # one tick at a time; if another tick holds the lock, stop quietly
+DRY=""; [ "${1:-}" != --dry-run ] || DRY=1
+if [ -z "${TICK_LOCKED:-}" ] && [ -z "$DRY" ]; then # one tick at a time; if another tick holds the lock, stop quietly
 	w=0; [ "${1:-}" != --seed ] || w=30 # --seed (setup-bots.sh) waits for a running tick to finish
 	rc=0; TICK_LOCKED=1 /usr/bin/lockf -k -t "$w" "$N/tick.lock" "$0" "$@" 2>/dev/null || rc=$?
 	TICK_DONE=1 # the locked tick's verdict, or 75: another tick holds the lock
@@ -32,18 +35,29 @@ fi
 B="$FACTORY_DIR/bin"; M="$FACTORY_MAIN_CHECKOUT"; P="$(basename "$M")"; TZ_="${FACTORY_TZ:-UTC}"
 ORCA="${ORCA:-/Applications/Orca.app/Contents/Resources/bin/orca}"
 SLOT="${SLOT:-$HOME/.orca/bin/slot.sh}"
-TABLE="${FACTORY_STATIONS:-$FACTORY_DIR/stations.tsv}"
 # A table saved in the Team panel runs at once (live/stations.tsv, written by the Bot Factory plugin), until main has it: used while
 # main's table is still the blob it was saved over (live/stations.base); dropped once main has the same table, or moved on.
-LIVE="$STATE_DIR/live"
-if [ -z "${FACTORY_STATIONS:-}" ] && [ -s "$LIVE/stations.tsv" ]; then
-	if cmp -s "$LIVE/stations.tsv" "$TABLE"; then rm -rf "$LIVE"
-	elif [ "$(git hash-object "$TABLE" 2>/dev/null)" = "$(head -1 "$LIVE/stations.base" 2>/dev/null)" ]; then TABLE="$LIVE/stations.tsv"
-	else echo "$(date -u +%FT%TZ) main changed stations.tsv after the Team panel's save; running main's table" >>"$N/error.log"; rm -rf "$LIVE"; fi
-fi
+load_table() {
+	LIVE="$STATE_DIR/live" TABLE="${FACTORY_STATIONS:-$FACTORY_DIR/stations.tsv}"
+	[ -z "${FACTORY_STATIONS:-}" ] || return 0
+	# Your changes (factory/local/stations.tsv) laid over the default (local.py). A file that cannot be read stops nothing: the table
+	# of the last good tick runs on, and the alarm says which line is wrong.
+	if [ -f "$FACTORY_DIR/local/stations.tsv" ]; then
+		local t="$N/stations.tsv" e
+		if e="$(trap - ERR; { python3 -I "$B/local.py" stations >"$t.tmp.$$"; } 2>&1)"; then TABLE="$t"
+			if [ -n "$DRY" ]; then TABLE="$t.tmp.$$"; trap 'rm -f "$TABLE"' EXIT; else mv "$t.tmp.$$" "$t"; fi
+		else rm -f "$t.tmp.$$"; [ -z "$DRY" ] || die "factory/local/stations.tsv cannot be used: $e"
+			[ ! -s "$t" ] || TABLE="$t"; alarm "factory/local/stations.tsv cannot be used, running the last good table: $e"; fi
+	fi
+	if [ -z "$DRY" ] && [ -s "$LIVE/stations.tsv" ]; then
+		if cmp -s "$LIVE/stations.tsv" "$TABLE"; then rm -rf "$LIVE"
+		elif [ "$(git hash-object "$TABLE" 2>/dev/null)" = "$(head -1 "$LIVE/stations.base" 2>/dev/null)" ]; then TABLE="$LIVE/stations.tsv"
+		else err "main changed stations.tsv after the Team panel's save; running main's table"; rm -rf "$LIVE"; fi
+	fi
+}
 NOW="${TICK_NOW:-$(date +%s)}"
 BUDGET="${TICK_BUDGET:-90}" # seconds from TICK_T0; stations not reached wait for the next tick (Nhịp's precheck has 120 seconds)
-rm -f "$N/.alarm"
+[ -n "$DRY" ] || rm -f "$N/.alarm"
 
 err() { echo "$(date -u +%FT%TZ) $*" >>"$N/error.log"; }
 alarm() { # reason → error.log; this tick becomes an alarm if none was raised in the last hour
@@ -53,7 +67,9 @@ alarm() { # reason → error.log; this tick becomes an alarm if none was raised 
 }
 verdict() { TICK_DONE=1; [ -f "$N/.alarm" ] && exit 0; exit 1; }
 trap 'err "error $? at tick.sh:$LINENO: $BASH_COMMAND"; alarm "tick.sh failed midway"; verdict' ERR
+[ -z "$DRY" ] || trap 'echo "error $? at tick.sh:$LINENO: $BASH_COMMAND"; exit 1' ERR
 put() { printf '%s\n' "$2" >"$1.tmp.$$" && mv "$1.tmp.$$" "$1"; } # file content, written as tmp+mv
+load_table
 
 slots() { # prints "key<TAB>slot": epoch of the latest cron time ≤ NOW (in FACTORY_TZ, searching back 8 days)
 	python3 -I - "$NOW" "$TZ_" "$TABLE" <<'PY'
@@ -94,11 +110,27 @@ ttl_of() { # section → lease minutes: the first matching "<glob>=<minutes>" of
 }
 
 SLOTS="$(slots)"
+if [ -n "$DRY" ]; then
+	trap - ERR; TICK_DONE=1; n=0; bad=0
+	while IFS=$'\t' read -r k bot name chain eff cron grace pre sec task; do
+		case "$k" in '' | '#'*) continue ;; esac
+		n=$((n + 1)); scripts=""
+		[ "$pre" = - ] || scripts="${pre%% *}"
+		[ "$chain" != script:- ] || scripts="$scripts ${task%% *}"
+		for s in $scripts; do [ -f "$B/$s" ] || { echo "station $k: $s is not in factory/bin"; bad=1; }; done
+		case "$chain" in *:*) ;; *) echo "station $k: model chain '$chain'"; bad=1 ;; esac
+		[ -n "$(slot_of "$k")" ] || { echo "station $k: schedule '$cron' has no slot in the last 8 days"; }
+	done <"$TABLE"
+	[ "$n" -gt 0 ] || { echo "no stations"; bad=1; }
+	echo "dry run: $n stations, nothing dispatched"; exit "$bad"
+fi
 if [ "${1:-}" = --seed ]; then
 	while IFS=$'\t' read -r k s; do [ -f "$N/$k.slot" ] || put "$N/$k.slot" "$s"; done <<<"$SLOTS"
 	TICK_DONE=1; exit 0
 fi
 
+# An update pauses Nhịp while it waits for runs to end (update.sh). One that was cut off never takes its mark away: after 2 hours it is dropped.
+if grep -q '^update ' "$N/paused" 2>/dev/null && [ -n "$(find "$N/paused" -mmin +120)" ]; then rm -f "$N/paused"; err "an update was cut off and left Nhịp paused; running again"; fi
 if [ -f "$N/paused" ]; then # paused by the owner; after 24 hours remind once
 	[ -n "$(find "$N/paused" -mmin +1440)" ] && [ ! -f "$N/paused-told" ] && { touch "$N/paused-told"; alarm "Nhịp paused for over 24 hours ($N/paused)"; }
 	verdict

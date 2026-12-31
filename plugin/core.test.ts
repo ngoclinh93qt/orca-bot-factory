@@ -50,6 +50,16 @@ test('checks and saves the station table', async () => {
     const edited = table.replace(/^(build-opus\t[^\t]*\t[^\t]*\t[^\t]*\t[^\t]*\t)[^\t]*/m, '$10 9 * * *')
     assert.deepEqual(writeFactoryFile(repo, 'stations.tsv', edited), { ok: true, problems: [] })
     assert.ok(readFactoryFile(repo, 'stations.tsv')!.includes('0 9 * * *'))
+    // The default is never written: only the changed cell is saved, and taking it back leaves no file.
+    assert.equal(fs.readFileSync(path.join(repo, 'factory', 'stations.tsv'), 'utf8'), fs.readFileSync(path.join(SRC, 'lines', 'dev', 'stations.tsv'), 'utf8'))
+    const own = path.join(repo, 'factory', 'local', 'stations.tsv')
+    assert.deepEqual(fs.readFileSync(own, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')), ['build-opus\tcron=0 9 * * *'])
+    writeFactoryFile(repo, 'stations.tsv', table)
+    assert.equal(fs.existsSync(own), false)
+    // An older factory without the loader keeps its one table.
+    fs.rmSync(path.join(repo, 'factory', 'bin', 'local.py'))
+    writeFactoryFile(repo, 'stations.tsv', edited)
+    assert.equal(fs.readFileSync(path.join(repo, 'factory', 'stations.tsv'), 'utf8'), edited)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
@@ -81,6 +91,20 @@ test('finds the team in Orca, prompts for the missing bots and writes their soul
     assert.equal(fs.readFileSync(path.join(d, 'SOUL.orig.md'), 'utf8'), 'Builds things.\n')
     assert.equal(fs.readFileSync(path.join(d, 'SOUL.md'), 'utf8'), fs.readFileSync(path.join(SRC, 'bots', 'dinesh', 'SOUL.md'), 'utf8'))
     assert.deepEqual(applySouls(env).applied, [])
+
+    // My lines for a bot come after the factory's; an older factory soul is seen as one, and needs no copy.
+    fs.mkdirSync(path.join(repo, 'factory', 'local', 'souls'), { recursive: true })
+    fs.writeFileSync(path.join(repo, 'factory', 'local', 'souls', 'dinesh.md'), '- Prefers small files.\n')
+    assert.equal(botStates(env, repo).find((b) => b.name === 'Dinesh')!.soul, 'old')
+    assert.deepEqual(applySouls(env, repo).applied, ['Dinesh'])
+    assert.ok(fs.readFileSync(path.join(d, 'SOUL.md'), 'utf8').endsWith('\n\n- Prefers small files.\n'))
+    fs.writeFileSync(path.join(d, 'SOUL.md'), git(SRC, 'show', 'v0.2.0:bots/dinesh/SOUL.md') + '\n')
+    assert.equal(botStates(env, repo).find((b) => b.name === 'Dinesh')!.soul, 'old')
+    // An edited one is never lost, also the second time.
+    fs.writeFileSync(path.join(d, 'SOUL.md'), 'Mine now.\n')
+    applySouls(env, repo)
+    assert.equal(fs.readFileSync(path.join(d, 'SOUL.orig.md'), 'utf8'), 'Builds things.\n')
+    assert.ok(fs.readdirSync(d).some((f) => /^SOUL\.\d{14}\.md$/.test(f) && fs.readFileSync(path.join(d, f), 'utf8') === 'Mine now.\n'))
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }
@@ -191,6 +215,7 @@ test('edits the whole board: bots, columns and stations, saved together and hand
     const saved = await saveTeam(env, repo, { rows: next, board, hash: v.hash, boardHash: v.boardHash }, true)
     assert.equal(saved.ok, true, saved.problems.join('\n'))
     const after = readFactoryFile(repo, 'stations.tsv')!
+    assert.equal(saved.hash, (await teamView(env, repo)).hash)
     assert.ok(!after.includes('\ndigest\t'))
     assert.ok(after.includes('\ncheck\tGil\tCheck (large)\t'))
     assert.ok(after.startsWith(before.split('\n')[0] + '\n'), 'comments stay')

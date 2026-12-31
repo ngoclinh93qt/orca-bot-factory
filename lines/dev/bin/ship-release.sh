@@ -11,6 +11,8 @@
 # reserving it ($STATE/vm/release-wants) so the checker does not take it first. Prints one line RELEASE=live|rolled-back|failed|wait|dry.
 # FACTORY_RELEASE_DRY=1 stops after the packaging check (RELEASE=dry): nothing is pushed or tagged.
 # Test: factory/tests/release-test.sh (every tool below can be replaced through its FACTORY_* variable).
+# Yours instead of this example: factory/local/hooks/ship-release.sh (it is run under this file's name, so `dirname "$0"` is still factory/bin).
+_fl_h="$(dirname "$0")/../local/hooks/ship-release.sh"; case "${BASH_SOURCE[0]}" in */local/hooks/*) ;; *) [ ! -f "$_fl_h" ] || FL_HOOK="$_fl_h" exec bash -c '. "$FL_HOOK"' "$0" "$@" ;; esac
 . "$(dirname "$0")/lib.sh"
 kind="${1:?kind milestone|hotfix}"; ref="${2:?milestone number or PR}"; ver="${3:?version x.y.z}"
 [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "version must be x.y.z, not '$ver'"

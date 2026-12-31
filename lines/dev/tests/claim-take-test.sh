@@ -25,7 +25,7 @@ gh() {
 	case "$sub" in
 	"pr list") echo "" ;;
 	"issue list")
-		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args "${want[@]}" <"$FIX" | jq -c 'map(.labels |= map({name:.}))' | jq -r "$q" ;;
+		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args ${want[@]+"${want[@]}"} <"$FIX" | jq -c 'map(.labels |= map({name:.}))' | jq -r "$q" ;;
 	"issue view") case "$*" in
 		*"--json body"*) echo "" ;;
 		*"--json state"*) echo OPEN ;;
@@ -35,7 +35,7 @@ gh() {
 	"issue comment"|"pr comment") echo "$1#$3 ${*: -1}" >>"$COMMENTS" ;;
 	"api repos/"*"/issues?"*)
 		a="${2#*labels=}"; IFS=, read -ra want <<<"${a%%&*}"
-		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args "${want[@]}" <"$FIX" | jq -r "$q" ;;
+		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args ${want[@]+"${want[@]}"} <"$FIX" | jq -r "$q" ;;
 	"api repos/"*"/git/matching-refs/heads/"*) { grep "^${2#*/matching-refs/heads/}" "$BRANCHES" || true; } | jq -R '{ref:("refs/heads/"+.), object:{sha:"x"}}' | jq -s . | jq -r "${q:-.}" ;;
 	"api -X")
 		n="$(cut -d/ -f5 <<<"$4")"

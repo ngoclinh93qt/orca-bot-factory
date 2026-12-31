@@ -38,7 +38,7 @@ mk() { # bot name agent model effort trigger grace precheck section task
 		--prompt "$prompt" --json >/dev/null && echo "created $name"
 }
 suffix() { case "$1" in codex) echo " (GPT fallback)" ;; omp) echo " (API key fallback)" ;; opus) echo " (Opus fallback)" ;; *) echo " ($1 fallback)" ;; esac; }
-rows() { grep -v '^#' "$FACTORY_DIR/stations.tsv" | grep -v '^$'; }
+rows() { python3 -I "$FACTORY_DIR/bin/local.py" stations | grep -v '^#' | grep -v '^$'; } # the default table with factory/local/ over it
 
 if [ "$MODE" = nhip ]; then
 	# Remove the old station automations first, then turn on Nhịp, so two schedules never dispatch at once.
@@ -56,11 +56,11 @@ if [ "$MODE" = nhip ]; then
 	pc=(--precheck "\"$L\"; [ \$? -eq 1 ] && exit 1; exit 0" --precheck-timeout 120 --missed-run-grace-minutes 10)
 	if [ -n "$id" ]; then
 		"$ORCA" automations edit "$id" --prompt "$prompt" --agent claude --model sonnet --effort low --trigger "*/5 * * * *" \
-			--timezone "$TZ_" "${pc[@]}" --json >/dev/null && echo "updated $name"
+			--timezone "$TZ_" "${pc[@]}" --json >/dev/null && echo "updated $name" || die "Orca did not update the automation $name"
 	else
 		"$ORCA" automations create --bot Laurie --name "$name" --agent claude --model sonnet --effort low --runs-in new \
 			--results-to chat --trigger "*/5 * * * *" --timezone "$TZ_" "${pc[@]}" --enabled --prompt "$prompt" --json >/dev/null &&
-			echo "created $name"
+			echo "created $name" || die "Orca did not create the automation $name"
 	fi
 	# The watch: Nhịp cannot report that its own automation was switched off, so a second one looks from outside (nhip-watch.sh).
 	W="$HOME/.orca/factory-watch/$P"; name="Watch: $P Nhịp switched off"; id="$(id_of "$name")"
@@ -70,11 +70,11 @@ if [ "$MODE" = nhip ]; then
 	pc=(--precheck "NHIP_NAME=\"$P · Nhịp\" WATCH_DIR=\"$W\" ORCA=\"$ORCA\" bash \"$W/nhip-watch.sh\"" --precheck-timeout 60 --missed-run-grace-minutes 10)
 	if [ -n "$id" ]; then
 		"$ORCA" automations edit "$id" --prompt "$prompt" --agent claude --model sonnet --effort low --trigger "*/30 8-22 * * *" \
-			--timezone "$TZ_" "${pc[@]}" --json >/dev/null && echo "updated $name"
+			--timezone "$TZ_" "${pc[@]}" --json >/dev/null && echo "updated $name" || die "Orca did not update the automation $name"
 	else
 		"$ORCA" automations create --bot Laurie --name "$name" --agent claude --model sonnet --effort low --runs-in new \
 			--results-to chat --trigger "*/30 8-22 * * *" --timezone "$TZ_" "${pc[@]}" --enabled --prompt "$prompt" --json >/dev/null &&
-			echo "created $name"
+			echo "created $name" || die "Orca did not create the automation $name"
 	fi
 	exit 0
 fi

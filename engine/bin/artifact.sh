@@ -33,7 +33,7 @@ if [ -z "$station" ]; then
 fi
 if [ -z "$bot" ]; then
 	[ ! -f "$FACTORY_DIR/roles/$station.md" ] || bot="$(head -1 "$FACTORY_DIR/roles/$station.md" | sed -nE 's/.*· bot ([^(]*[^ (]).*/\1/p')"
-	[ -n "$bot" ] || bot="$(awk -F'\t' -v k="$station" '!/^#/ && ($1 == k || $9 == k) { print $2; exit }' "$FACTORY_DIR/stations.tsv" 2>/dev/null)"
+	[ -n "$bot" ] || bot="$(awk -F'\t' -v k="$station" '!/^#/ && ($1 == k || $9 == k) { print $2; exit }' <(python3 -I "$FACTORY_DIR/bin/local.py" stations 2>/dev/null) 2>/dev/null)"
 	[ -n "$bot" ] || bot=owner
 fi
 

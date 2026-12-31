@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Installs each line into a throwaway repo and runs every engine and line test there.
+# Checks the release records, then installs each line into a throwaway repo and runs every engine and line test there, and the tests of
+# install.sh, update.sh and reset.sh.
 #   ./test.sh [line...]   (default: every line in lines/)
+# Runs TEST_JOBS tests at once (default 4).
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd -P)"
 lines=("$@"); [ ${#lines[@]} -gt 0 ] || for d in "$here"/lines/*/; do lines+=("$(basename "$d")"); done
 fail=0
+"$here/released/record.sh" --check && echo "ok   released" || { echo "FAIL released"; fail=1; }
 for line in "${lines[@]}"; do
 	tmp="$(mktemp -d)"
 	git -C "$tmp" init -q
-	"$here/install.sh" --line "$line" "$tmp" >/dev/null || { echo "FAIL install $line"; fail=1; continue; }
-	for t in "$tmp"/factory/tests/*-test.sh "$tmp"/factory/tests/*_test.py; do
-		[ -f "$t" ] || continue
-		case "$t" in *.py) run=(python3 -m unittest "$(basename "$t" .py)") ;; *) run=(bash "$t") ;; esac
-		if (cd "$(dirname "$t")" && "${run[@]}") >"$tmp/out" 2>&1; then echo "ok   $line/$(basename "$t")"
-		else echo "FAIL $line/$(basename "$t")"; tail -5 "$tmp/out" | sed 's/^/     /'; fail=1; fi
-	done
+	if "$here/install.sh" --line "$line" "$tmp" >/dev/null; then "$tmp/factory/tests/run.sh" | sed -l -E "s#^(ok   |FAIL )#\1$line/#" || fail=1
+	else echo "FAIL install $line"; fail=1; fi
 	rm -rf "$tmp"
 done
+ls "$here"/tests/*-test.sh | xargs -n1 -P "${TEST_JOBS:-4}" bash -c '
+	if out="$(bash "$0" 2>&1)"; then echo "ok   $(basename "$0")"; else echo "FAIL $(basename "$0")"; grep -A3 "^FAIL" <<<"$out" | sed "s/^/     /"; exit 1; fi' || fail=1
 exit "$fail"

@@ -163,7 +163,7 @@ export const SAFETY_KEYS = ['FACTORY_MAX_ROUNDS', 'FACTORY_PROTECTED_PATHS', 'FA
 export function configValues(text: string, keys: readonly string[]): { key: string; value: string }[] {
   const out: { key: string; value: string }[] = []
   for (const k of keys) {
-    const m = new RegExp(`^${k}=("[^"]*"|\\S*)`, 'm').exec(text)
+    const m = [...text.matchAll(new RegExp(`^${k}=("[^"]*"|\\S*)`, 'gm'))].at(-1) // the last one counts, as in the shell
     if (!m) continue
     let v = m[1].replace(/^"|"$/g, '')
     const d = /^\$\{[A-Z_]+:-(.*)\}$/.exec(v)

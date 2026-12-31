@@ -33,7 +33,7 @@ gh() {
 		*) if [ -n "$q" ]; then echo "${REWORK:-}"; else echo "[]"; fi ;; # no --jq: prs_in_flight, no PR in flight
 		esac ;;
 	"api graphql") echo "${REWORK_ISSUE:-}" ;;
-	"issue list") jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args "${want[@]}" <"$FIX" | jq -c 'map(.labels |= map({name:.}))' | jq -r "$q" ;;
+	"issue list") jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args ${want[@]+"${want[@]}"} <"$FIX" | jq -c 'map(.labels |= map({name:.}))' | jq -r "$q" ;;
 	"issue view") case "$*" in
 		*"--json body"*) echo "" ;;
 		*) jq -r --argjson n "$3" '.[]|select(.number==$n)|.title' "$FIX" ;;
@@ -42,7 +42,7 @@ gh() {
 	"issue comment"|"pr comment") [ -z "${FAIL_COMMENT:-}" ] || { echo "HTTP 502" >&2; return 1; }; echo "$1#$3 ${*: -1}" >>"$COMMENTS" ;;
 	"api repos/"*"/issues?"*)
 		a="${2#*labels=}"; IFS=, read -ra want <<<"${a%%&*}"
-		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args "${want[@]}" <"$FIX" | jq -r "$q" ;;
+		jq -c '[.[]|select(.labels as $l|all($ARGS.positional[];. as $w|$l|index($w)))]' --args ${want[@]+"${want[@]}"} <"$FIX" | jq -r "$q" ;;
 	"api repos/"*"/git/matching-refs/heads/"*) { grep "^${2#*/matching-refs/heads/}" "$BRANCHES" || true; } | jq -R '{ref:("refs/heads/"+.), object:{sha:"x"}}' | jq -s . | jq -r "${q:-.}" ;;
 	"api repos/"*"/commits/"*"/statuses") awk -v s="$(cut -d/ -f5 <<<"$2")" '$1==s{print $2; f=1} END{if(!f) print "none"}' "$STATUSES" ;;
 	"api repos/"*"/pulls/"*) awk -v n="${2##*/}" '$1==n{print $2}' "$HEADS" ;;

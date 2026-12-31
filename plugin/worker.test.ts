@@ -28,6 +28,8 @@ test('lists repos, installs, refuses a second step at once, and holds Go live un
     await assert.rejects(worker.request('file.get', { repo, name: '../.ssh/id_rsa' as 'config.sh' }), /not an editable file/)
     const f = (await worker.request('file.get', { repo, name: 'config.sh' })) as { text: string }
     assert.ok(f.text.includes('FACTORY_REPO="acme/app"'))
+    assert.equal(fs.existsSync(`${repo}/factory/local/config.sh`), true)
+    assert.match(((await worker.request('file.save', { repo, name: 'config.sh', text: 'if then' })) as { problems: string[] }).problems[0], /not valid shell/)
     const after = (await worker.request('overview.get', { repo })) as { live: { automation: string } }
     assert.equal(after.live.automation, 'a1')
 
