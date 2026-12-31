@@ -46,13 +46,13 @@ one() { # version [much]
 	up "$d" >/dev/null; check "$w: forward again" "0 $now_version" "$? $(version_of "$n")"
 	check "$w: settings still as before" "" "$(comm -23 <(sort <<<"$before") <(settings "$f" | sort))"
 }
+for v in 0.5.0 0.6.0 0.7.0; do release $v >/dev/null; one $v >"$T/$v.out" 2>&1 & one $v much >"$T/$v-much.out" 2>&1 & done; wait
 ( # settings the owner edited: kept, and the update says what the Designer lacks
 	HOME="$T/home-mine"; cp -R "$T/home" "$HOME"; d="$(repo mine 0.7.0)"; sed 's/"deny": \[/"deny": [ "Mine",/' <<<"$shared" >"$HOME/.orca/bots/erlich/.claude/settings.json"
 	was="$(cat "$HOME/.orca/bots/erlich/.claude/settings.json")"; out="$(up "$d")"; fails=0
 	check "edited settings are kept" "$was" "$(cat "$HOME/.orca/bots/erlich/.claude/settings.json")"
 	has "...and the update says what to change" "Erlich .claude/settings.json: kept, but it denies Artifact" "$out"
-) >"$T/mine.out" 2>&1 &
-for v in 0.5.0 0.6.0 0.7.0; do release $v >/dev/null; one $v >"$T/$v.out" 2>&1 & one $v much >"$T/$v-much.out" 2>&1 & done; wait
+) >"$T/mine.out" 2>&1 # after the others: it copies the 0.7.0 repository they made
 cat "$T"/*.out; fails="$(cat "$T"/*.out | grep -c '^FAIL')"
 
 # Running work: a build run, a PR waiting for check, and a stuck run whose session is gone.
