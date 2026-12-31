@@ -76,21 +76,31 @@ gh auth refresh -s project && factory/bin/setup-github.sh      # labels, board, 
 factory/bin/setup-bots.sh                                      # one scheduler, every 5 minutes
 ```
 
-To update a factory that is already pushed, run `~/orca-bot-factory/update.sh /path/to/your-repo` (or press **Update** in
-the panel): it waits for running work to finish, makes one commit that touches only `factory/` on `origin/<base>`, and the bots
-use it within 5 minutes. When the branch does not take the push, it opens a pull request instead. `factory/` is the default and is
-replaced; what you change lives in `factory/local/` and stays.
-
-```sh
-~/orca-bot-factory/update.sh --check /path/to/your-repo      # what an update would do; changes nothing
-~/orca-bot-factory/update.sh --rollback /path/to/your-repo   # back to the version before, keeping the work done since
-~/orca-bot-factory/reset.sh --list /path/to/your-repo        # what you changed; reset.sh <item> puts one back, --undo returns it
-```
-
 Needs macOS, Orca with Claude Code (Codex optional), `gh`, `jq` and a script that builds and tests
 your project. **The step-by-step guide, including what to adapt from Puff to your project, is in
 [docs/INSTALL.md](docs/INSTALL.md).** To let your agent do it, copy `skill/orca-bot-factory` into its skills
 folder (for Claude Code, `~/.claude/skills/`).
+
+## Update without losing your changes
+
+<img src="docs/images/update.jpg" alt="An update in six steps: preview, check on a copy, wait for running work, back up, apply in one commit, resume. When applying fails it goes back and says why" width="100%">
+
+Press **Update** in the panel, or run it yourself for a factory that is already pushed:
+
+```sh
+~/orca-bot-factory/update.sh --check /path/to/your-repo      # what an update would do; changes nothing
+~/orca-bot-factory/update.sh /path/to/your-repo              # update; the bots use it within 5 minutes
+~/orca-bot-factory/update.sh --rollback /path/to/your-repo   # back to the version before, keeping the work done since
+~/orca-bot-factory/reset.sh --list /path/to/your-repo        # what you changed; reset.sh <item> puts one back, --undo returns it
+```
+
+It makes one commit on `origin/<base>` that touches only `factory/`. When the branch does not take the push, it opens a pull request
+instead. Work still running after 30 minutes postpones the update; no run is ever killed.
+
+`factory/` is the default and is replaced. What you change lives in `factory/local/` and stays. The first update moves your existing
+edits there, and keeps a file whole when it cannot tell your part from the default.
+
+<img src="docs/images/local.jpg" alt="factory/ is the default and every update replaces it; factory/local/ holds only what you changed and no update writes there; the bots run both together" width="100%">
 
 ## Set it up from Orca (plugin, preview)
 
