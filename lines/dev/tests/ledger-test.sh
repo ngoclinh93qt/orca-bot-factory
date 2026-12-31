@@ -134,7 +134,7 @@ done
 probe main-still-mine >"$tmp/seed/factory/bin/still-mine.sh" && git -C "$tmp/seed" commit -qam sm && git -C "$tmp/seed" push -q origin HEAD:main
 out="$(cd "$R" && "$S/bin/still-mine.sh" 7 qa qa 2>&1)"; has "K3 runs main's newer still-mine.sh" "main-still-mine sha=$(git -C "$tmp/seed" rev-parse HEAD)" "$out"
 # Until a script is on origin/main's launcher list (this PR, before merge), install does not link it and the branch's copy runs itself.
-sed 's/ still-mine.sh mouse.sh\( artifact.sh\)*\( squeeze.sh\)*"$/"/' "$src/bin/ledger.sh" >"$tmp/seed/factory/bin/ledger.sh" && git -C "$tmp/seed" commit -qam old-list && git -C "$tmp/seed" push -q origin HEAD:main
+sed 's/^\(SCRIPTS=.*\) still-mine.sh .*"$/\1"/' "$src/bin/ledger.sh" >"$tmp/seed/factory/bin/ledger.sh" && git -C "$tmp/seed" commit -qam old-list && git -C "$tmp/seed" push -q origin HEAD:main
 git -C "$R" fetch -q origin && git -C "$R" switch -q evil && rm -rf "$S/bin"
 out="$(cd "$R" && factory/bin/still-mine.sh 7 review review 2>&1)"; check "not yet on main's list: no link" no "$([ -L "$S/bin/still-mine.sh" ] && echo yes || echo no)"
 has "not yet on main's list: runs this copy, loudly" "launcher does not run still-mine.sh yet; running this copy" "$out"

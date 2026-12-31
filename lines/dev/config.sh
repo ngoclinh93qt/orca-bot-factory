@@ -15,6 +15,12 @@ FACTORY_TASK_MAX_RUNS="${FACTORY_TASK_MAX_RUNS:-8}"   # loops.sh: model runs on 
 FACTORY_PR_TOKEN_CAP="${FACTORY_PR_TOKEN_CAP:-0}"     # loops.sh: tokens on one task before it is parked, e.g. 20M (a warning at 75%); Codex runs are not counted; 0 = off
 FACTORY_MODELS="${FACTORY_MODELS:-}"                  # the models you have, best first, e.g. "opus sonnet" or "opus codex:gpt-6.2-sol": every station leaves out the others, and an id here replaces the one in stations.tsv; empty = the chains as written
 FACTORY_SQUEEZE_MODEL="${FACTORY_SQUEEZE_MODEL:-claude-haiku-5-5}"   # squeeze.sh: the Claude model that shortens long output; without it the output is cut to its start and end
+FACTORY_RUN_FILTER="${FACTORY_RUN_FILTER:-1}"          # run.sh and a failed gate print the errors found by pattern, not the log; 0 = as before (Haiku; the gate's last 40 lines)
+FACTORY_ISSUE_BRIEF="${FACTORY_ISSUE_BRIEF:-1}"        # issue.sh prints the request, the decisions, the last findings and only the new comments; 0 = the whole thread
+FACTORY_RECHECK_FULL_PCT="${FACTORY_RECHECK_FULL_PCT:-30}"   # recheck.sh: a second check reads the last findings and what changed since; the whole PR again when the fix is over this percent of it or for risk:*; 0 = the findings only
+FACTORY_PRECHECK_NEW="${FACTORY_PRECHECK_NEW:-1}"      # has-triage.sh starts a triage run only for issues opened or changed since the last one (what is left: once a day); 0 = every hour while one is left
+FACTORY_BRIEF_LEAN="${FACTORY_BRIEF_LEAN:-1}"          # brief.sh prints only the settings the station's text names; 0 = all of them
+FACTORY_BRIEF_PAGE="${FACTORY_BRIEF_PAGE:-18000}"      # brief.sh prints a longer brief in parts of this many characters, so the bot's shell does not cut it (limit 20,000); 0 = in one piece
 FACTORY_RISK_MODEL="${FACTORY_RISK_MODEL:-fable}"      # the model label that goes first in the check of a risk:* PR (it must be in the check station's chain); "" in local/config.sh = the chain's own order
 FACTORY_REQUIRE_SUMMARY="${FACTORY_REQUIRE_SUMMARY:-1}"   # open-pr.sh refuses a PR without the Builder's summary; 0 = opens it with a line saying there is none
 FACTORY_PROTECT_BRANCH="${FACTORY_PROTECT_BRANCH:-1}"      # safety: setup-github.sh protects FACTORY_BASE on GitHub (a PR with a green gate, no force-push or deletion; protect-branch.sh); only the owner may change it

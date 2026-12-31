@@ -34,4 +34,19 @@ echo '[{"title":"Later","due_on":null}]' >"$MS"
 echo '[]' >"$MS"
 [ "$(run)" = 1 ] || fail "with no milestones at all, triage must not run"
 [ "$(GH_FAIL=1 run)" = 2 ] || fail "a gh error must exit 2"
+# For the tick: an issue the last triage run saw and left starts no new run until it changes or a day passes.
+echo '[{"title":"G2 · Safety","due_on":"2026-12-15T00:00:00Z"}]' >"$MS"
+runs="$(git rev-parse --git-common-dir)/factory/runs.jsonl"; mkdir -p "${runs%/*}"
+at() { date -u -v"$1" +%Y-%m-%dT%H:%M:%SZ; }
+ran() { jq -cn --arg t "$1" --arg r "$2" '{station:"run",ref:"triage",result:$r,time:$t}' >>"$runs"; }
+left() { jq -n --arg t "$1" '[{number:21,labels:[{name:"factory:ready"}],milestone:null,updated_at:$t}]' >"$FIX"; }
+export FACTORY_TICK=1
+left "$(at -3H)"; [ "$(run)" = 0 ] || fail "tick: no triage run yet, so there is work"
+ran "$(at -1H)" ok; [ "$(run)" = 1 ] || fail "tick: the last run saw it: no new run"
+[ "$(FACTORY_PRECHECK_NEW=0 run)" = 0 ] || fail "FACTORY_PRECHECK_NEW=0: every hour as before"
+[ "$(FACTORY_TICK='' run)" = 0 ] || fail "the run itself still gets the whole list"
+left "$(at -10M)"; [ "$(run)" = 0 ] || fail "tick: changed since the last run"
+[ "$(factory/bin/has-triage.sh)" = 21 ] || fail "tick: prints the number only"
+left "$(at -40H)"; : >"$runs"; ran "$(at -25H)" ok; [ "$(run)" = 0 ] || fail "tick: what was left is tried again after a day"
+: >"$runs"; ran "$(at -1H)" infra; [ "$(run)" = 0 ] || fail "tick: a run that failed on the machine saw nothing"
 echo "ok"

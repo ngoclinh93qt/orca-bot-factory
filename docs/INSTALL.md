@@ -146,6 +146,10 @@ named in the `task` column (the dev line's `ship` and `digest`). The dev line's 
 Opus (`size:large`, effort medium) and Sonnet; `check` on GPT → Opus → Fable for large PRs (Fable first when the PR has a `risk:*` label) and
 `check-small` on Sonnet → Opus for small ones; `factory/bin/squeeze.sh` lets Haiku shorten long logs.
 
+**How much a bot reads.** `factory/bin/brief.sh --sizes` prints a table of what each station reads before it starts. Six settings in
+`factory/config.sh` keep the rest short, each with its own way back (0): `FACTORY_RUN_FILTER`, `FACTORY_ISSUE_BRIEF`,
+`FACTORY_RECHECK_FULL_PCT`, `FACTORY_PRECHECK_NEW`, `FACTORY_BRIEF_LEAN` and `FACTORY_BRIEF_PAGE`.
+
 ### Optional: an Anthropic API key through OMP
 
 When the Claude account hits its 5-hour or weekly limit, every `opus`, `sonnet`, `haiku` and `fable`

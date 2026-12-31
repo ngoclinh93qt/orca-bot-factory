@@ -47,7 +47,9 @@ The repo has an **engine** shared by every line of work, and **lines**, each a p
   (`budget.sh`), and no model tokens spent when there is no work. Also run
   worktrees with a shared build pool (`build-slot.sh`), cleanup and the disk sweep, the run log, stage labels,
   the artifact store (`artifact.sh`), `solo.sh` (two stations that must not run at once), `squeeze.sh` (Haiku
-  shortens long output before a bot reads it), `brief.sh`, which prints only what a station needs to read, and `handoff.sh`, which lets a run that resumes after a long
+  shortens long output before a bot reads it), `run.sh` (tests and builds: one line, or the errors with `file:line`), `find.sh` (one search
+  over code, decisions, issues and artifacts), `issue.sh` (a request and only its new comments), `brief.sh`, which prints only what a station
+  needs to read, and `handoff.sh`, which lets a run that resumes after a long
   pause stop and leave a note for a fresh run (off by default).
   `engine/RUN.md` is what a bot does in one scheduled run.
 - `lines/dev/`: the software line, in its lean flow: `idea → design → (owner: design:ok) → ready → building →
