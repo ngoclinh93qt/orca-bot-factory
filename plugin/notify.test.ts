@@ -22,6 +22,13 @@ test('issues without design:ok and stuck work need the owner; late or old ideas 
   ])
 })
 
+test('one page per milestone: its page needs the owner, the single issues do not', () => {
+  const raw = JSON.stringify({ ...JSON.parse(board([task(1, ['no-lane']), task(2, ['parked'])])), approval: 'pack', packs: [{ milestone: 'G1 · Sign in', version: 2 }, {}] })
+  const needs = needsOf(raw, Date.now())!
+  assert.deepEqual(needs.map((n) => n.key), ['pack|G1 · Sign in|2', 'stuck|2'])
+  assert.deepEqual(messages('app', needs)[0], { title: 'app: a milestone waits for your yes', body: 'G1 · Sign in' })
+})
+
 test('a board that is missing, broken, of another schema or over a day old says nothing', () => {
   const now = Date.now()
   for (const raw of [null, '{', 'null', '{"schema":"x","tasks":[]}', board([task(1, ['no-lane'])], new Date(now - 25 * 3_600_000).toISOString()), board([task(1, ['no-lane'])], 'soon')])

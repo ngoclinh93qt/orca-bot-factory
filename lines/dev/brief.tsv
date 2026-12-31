@@ -2,6 +2,7 @@
 # The 4th column is this project's example: its AGENTS.md has numbered sections, and §5/§12/§14/§15 are not needed by these stations.
 builder-*	^## (Stages|Builder|When real use is required)	1	^## (5|15)\.
 checker	^## (Stages|Check)	1	^## (5|12|14|15)\.
+milestone	^## (Stages|Milestone check|When real use is required)	0
 reviewer	^## (Stages|Reviewer|When real use is required)	1	^## (5|12|14|15)\.
 qa	^## (Stages|QA|When real use is required)	0
 shipper	^## (Stages|Shipper)	0

@@ -159,8 +159,8 @@ function stuckWords(t: BoardTask): string {
   return 'No progress for a while'
 }
 
-export function boardTasks(raw: string | null): { at: number; tasks: BoardTask[]; milestones: Record<string, unknown>[] } | null {
-  let b: { schema?: unknown; time?: unknown; tasks?: unknown; milestones?: unknown }
+export function boardTasks(raw: string | null): { at: number; tasks: BoardTask[]; milestones: Record<string, unknown>[]; byPack: boolean } | null {
+  let b: { schema?: unknown; time?: unknown; tasks?: unknown; milestones?: unknown; approval?: unknown }
   try {
     b = JSON.parse(raw ?? '')
   } catch {
@@ -174,10 +174,10 @@ export function boardTasks(raw: string | null): { at: number; tasks: BoardTask[]
       stage: String(t.stage ?? ''), pr: Number(t.pr) || 0, stuck: Array.isArray(t.stuck) ? t.stuck.map(String) : [], reason: ONE_LINE(t.reason, 160)
     }]
   })
-  return { at: Date.parse(String(b.time)) || 0, tasks, milestones: Array.isArray(b.milestones) ? (b.milestones as Record<string, unknown>[]) : [] }
+  return { at: Date.parse(String(b.time)) || 0, tasks, milestones: Array.isArray(b.milestones) ? (b.milestones as Record<string, unknown>[]) : [], byPack: b.approval === 'pack' }
 }
 
-export function cardsOf(tasks: BoardTask[], stations: { bot: string; section: string }[], threads: Thread[], log: RunLine[], team: string[]): Card[] {
+export function cardsOf(tasks: BoardTask[], stations: { bot: string; section: string }[], threads: Thread[], log: RunLine[], team: string[], byPack = false): Card[] {
   const holder = (stage: string) => {
     const [re, dflt] = HOLDS[stage] ?? HOLDS.idea
     const s = stations.find((x) => re.test(x.section))?.bot ?? dflt
@@ -194,10 +194,10 @@ export function cardsOf(tasks: BoardTask[], stations: { bot: string; section: st
     const mine = threads.filter((x) => x.task !== null && (x.task === t.number || (t.pr > 0 && x.task === t.pr)))
     const now = mine.find((x) => x.state === 'working')
     const stuck = t.stage === 'parked' || t.stuck.some((k) => ['parked', 'max-rounds', 'stage-old', 'dep-stuck'].includes(k))
-    const needs = t.stage === 'needs-human' || t.stuck.includes('no-lane')
+    const needs = t.stage === 'needs-human' || (!byPack && t.stuck.includes('no-lane'))
     return [{
       number: t.number, title: t.title || `#${t.number}`, url: t.url, pr: t.pr, milestone: t.milestone, col: col.id, bot: now?.bot ?? holder(t.stage),
-      doing: now ? 'Working on it now' : needs ? (t.stage === 'needs-human' ? DOING['needs-human'] : 'Needs your design:ok') : stuck ? stuckWords(t) : DOING[t.stage],
+      doing: now ? 'Working on it now' : needs ? (t.stage === 'needs-human' ? DOING['needs-human'] : 'Needs your design:ok') : stuck ? stuckWords(t) : t.stuck.includes('no-lane') ? 'Waits for its milestone to be approved' : DOING[t.stage],
       tone: now ? 'run' : needs ? 'needs' : stuck ? 'stuck' : '', rounds: last.get(t.pr) ?? last.get(t.number) ?? 0, threads: mine.filter((x) => !x.closed).length
     } satisfies Card]
   })
@@ -317,7 +317,7 @@ export async function nowView(env: Env, repo: string, query = '', now = Date.now
   }
   const b = boardTasks(raw)
   const stations = tv.bots.flatMap((x) => x.rows).concat(tv.orphans)
-  const cards = b ? cardsOf(b.tasks, stations, threads, log, names) : []
+  const cards = b ? cardsOf(b.tasks, stations, threads, log, names, b.byPack) : []
   if (b) {
     const subjects = (await run('git', ['-C', repo, 'log', `origin/${info.base ?? 'main'}`, '-400', '--format=%s'])).out.split('\n')
     cards.push(...mergedCards(log, subjects, names.find((n) => n.toLowerCase() === 'laurie') ?? 'Laurie', now, info.slug ?? null))

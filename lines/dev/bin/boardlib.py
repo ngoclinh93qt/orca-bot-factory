@@ -159,6 +159,24 @@ def lane_of(labels):
                  if n in ("size:chore", "size:small", "size:large")), "")
 
 
+def milestone_items(rows, waiting, done, now):
+    """What a milestone needs from Monica: a pack the owner has not answered for a day, only parked work left, or the message that it is done."""
+    items = [_item(f"milestone:{p['milestone']}", "pack-waiting", {"milestone": p["milestone"], "stage": "pack"},
+                   f"version {p['version']} was sent {p['since'][:10]} and has no answer: remind the owner in one line", "the owner", now)
+             for p in waiting if p["remind"]]
+    by = {}
+    for r in rows:
+        if r.get("due"):
+            by.setdefault(r["milestone"], []).append(r)
+    for title, mine in sorted(by.items()):
+        if all(r["stage"] == "parked" for r in mine):
+            left = ", ".join(f"#{n}" for n in sorted(r["number"] for r in mine))
+            items.append(_item(f"milestone:{title}", "milestone-parked", {"milestone": title, "due": mine[0]["due"], "stage": "parked"},
+                               f"only parked work is left ({left}): fix, drop or move each to Later, so the milestone can close", "Monica", now))
+    return items + [_item(f"milestone:{d['title']}", "milestone-done", {"milestone": d["title"], "stage": "done"},
+                          f"passed its last check: tell the owner once, from factory/bin/milestone.sh summary {d['number']}", "Monica", now) for d in done]
+
+
 def stuck_items(issues, prs, runs, forecasts, cfg, now):
     items = []
     for i in issues:
@@ -167,7 +185,7 @@ def stuck_items(issues, prs, runs, forecasts, cfg, now):
         items += _rules(p, f"pr#{p['number']}", runs, cfg, now)
     for i in issues:  # ready but no lane (no design:ok or no size): no lane ever claims it (#64, #66, #70 sat 8 days, 2026-12-06)
         if i.get("stage") == "ready" and "lane" in i and not i["lane"]:
-            items.append(_item(f"issue#{i['number']}", "no-lane", i, "ready without design:ok and a size:chore|small|large label, so no build lane can claim it",
+            items.append(_item(f"issue#{i['number']}", "no-lane", i, cfg.get("no_lane") or "ready without design:ok and a size:chore|small|large label, so no build lane can claim it",
                                "Monica", now))
     stuck_refs = {it["ref"] for it in items}
     for i in issues:
@@ -230,8 +248,14 @@ def diff_report(items, last, today):
     return fresh, still
 
 
-def should_run(mode, items, last, today, near_due_days):
+# Kinds Monica has to act on: they come back each day until she has (FACTORY_STUCK_ONCE leaves out everything else that was reported).
+TODO = ("parked", "pack-waiting", "milestone-parked", "milestone-done")
+
+
+def should_run(mode, items, last, today, near_due_days, once=False):
     if mode == "daily":
-        return bool(items) and (last or {}).get("date") != today.isoformat()
+        if (last or {}).get("date") == today.isoformat():
+            return False
+        return any(i["kind"] in TODO for i in items) or bool(diff_report(items, last, today)[0]) if once else bool(items)
     known = (last or {}).get("items", {})
-    return any(i["key"] not in known and i.get("due") and (i["due"] - today).days <= near_due_days for i in items)
+    return any(i["key"] not in known and (i["kind"] == "milestone-done" or i.get("due") and (i["due"] - today).days <= near_due_days) for i in items)

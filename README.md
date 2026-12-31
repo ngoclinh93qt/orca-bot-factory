@@ -16,7 +16,7 @@ your idea → design → you approve → build → check → merge → release
 ```
 
 1. **Tell Monica what you want.** Monica questions it and writes the design, with the designer or the architect when it needs them.
-2. **Say yes.** Approving the design is the only routine step that waits for you.
+2. **Say yes.** Approving the design is the only routine step that waits for you. One setting makes it one page per milestone.
 3. **The scheduler does the rest.** Every 5 minutes a script looks for work and starts the next bot. No work, no tokens.
 
 Two failed checks park a pull request instead of trying forever, and a change reaches the main branch only with a green gate.

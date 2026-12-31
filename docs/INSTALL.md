@@ -249,9 +249,22 @@ batch. You approve a design with `design:ok`; from then on the pipeline runs by 
 idea → design → (design:ok) → ready → building → check → approved → merged → released per milestone
 ```
 
+To approve once per milestone instead, put these in `factory/local/config.sh` (recommended for a new project; all are off
+until you set them):
+
+```sh
+FACTORY_APPROVAL=pack        # one page per milestone: goal, design, technology, roadmap
+FACTORY_ONE_MILESTONE=2      # finish the current milestone; a free lane may start one task of the next
+FACTORY_MILESTONE_CHECK=1    # use the whole milestone once before its version is released
+```
+
+Monica then sends you one page, you answer "ok" or "ok, but change X", and you hear from Monica again when the milestone is out.
+The bots still always ask before money, accounts, legal terms, posts in your name, deleting or moving user data, and
+production changes that cannot be undone. `design:ok` you gave earlier stays valid.
+
 One check per PR, its depth set by the size: `size:chore` gate only, `size:small` gate + E2E in the QA
 guest, `size:large` gate + code read + E2E. Two failed check rounds park a PR (`factory:parked`), which
-blocks nothing. Every evening the digest issue sums up the day (read only); a stuck report and a
+blocks nothing; Monica finds the cause and changes something before it goes back, once. Every evening the digest issue sums up the day (read only); a stuck report and a
 triage run keep milestones and ETAs current.
 
 ## 9. Watch it and see what it costs

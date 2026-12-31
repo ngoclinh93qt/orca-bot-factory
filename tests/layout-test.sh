@@ -73,7 +73,7 @@ check "an old tick.sh kept: the table it reads is mine" "$t" "$(cat "$f/stations
 has "...and it says why" "because the bin/tick.sh you keep reads one table" "$out"
 push_all "$d" x; "$here/install.sh" "$d" >/dev/null; check "...a second run changes nothing" "" "$(git -C "$d" status --porcelain)"
 rm -r "$f/local/kept/bin"; "$here/install.sh" "$d" >/dev/null
-check "...without it: separated, the same stations" "$(grep -v '^#' <<<"$t" | since | sort)" "$(table "$f" | sort)"
+check "...without it: separated, the same stations (and the new one)" "$(grep -v '^#' <<<"$t" | since | sort)" "$(table "$f" | grep -v '^milestone-check	' | sort)"
 check "...and only the change is mine" "check	effort=medium" "$(grep -v '^#' "$f/local/stations.tsv")"
 echo '# mine' >>"$f/bin/brief.sh"; sed -i '' 's/local\.py/lcl.py/g' "$f/bin/brief.sh"; echo 'Another rule.' >>"$f/PLAYBOOK.md"; "$here/install.sh" "$d" >/dev/null
 has "an old brief.sh kept: the playbook it reads has my text" "Another rule." "$(cat "$f/PLAYBOOK.md")"

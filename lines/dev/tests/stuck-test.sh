@@ -48,10 +48,36 @@ grep -q "POST repos/.*/issues/51/comments" "$FIX_DIR/calls.log" 2>/dev/null || f
 [ "$(rc 2026-12-07T09:00:00+07:00)" = 0 ] || fail "after 8:40 with stuck items the precheck must pass"
 FACTORY_NOW=2026-12-07T09:05:00+07:00 factory/bin/stuck.sh --mark-reported
 [ "$(rc 2026-12-07T10:00:00+07:00)" = 1 ] || fail "after marking, the same day must stay quiet"
-[ "$(rc 2026-12-08T09:00:00+07:00)" = 0 ] || fail "the next day the daily report must run again"
+export FACTORY_STUCK_ONCE=0
+[ "$(rc 2026-12-08T09:00:00+07:00)" = 0 ] || fail "FACTORY_STUCK_ONCE=0: the next day the daily report must run again"
 FACTORY_NOW=2026-12-08T09:00:00+07:00 factory/bin/stuck.sh | grep -q "still stuck since 2026-12-07" || fail "a known item must show as still stuck"
+unset FACTORY_STUCK_ONCE
+FACTORY_NOW=2026-12-08T09:00:00+07:00 factory/bin/stuck.sh > "$tmp/report.txt"
+! grep -q "issues/50" "$tmp/report.txt" && grep -q "2 more were reported before" "$tmp/report.txt" || fail "what was reported and has not changed is only counted: $(cat "$tmp/report.txt")"
+FACTORY_NOW=2026-12-08T09:05:00+07:00 factory/bin/stuck.sh --mark-reported
+[ "$(rc 2026-12-09T09:00:00+07:00)" = 1 ] || fail "a day with nothing new has no report"
+printf '{"time":"2026-12-09T02:30:00Z","station":"stage","ref":"issue#50","result":"needs-human","rounds":0,"note":"the owner has to renew a certificate"}\n' >> "$FACTORY_STATE_DIR/runs.jsonl"
+[ "$(rc 2026-12-09T10:00:00+07:00)" = 0 ] || fail "a new reason must be reported"
+FACTORY_NOW=2026-12-09T10:00:00+07:00 factory/bin/stuck.sh | grep -q "renew a certificate" || fail "the report must have the new reason"
+db() { python3 factory/bin/milestones.py "$FACTORY_STATE_DIR/ledger.db" "$@"; }
+[ "$(db blocks | awk -F'\t' '{ print $1, $2, $4 }' | sort | paste -sd, -)" = "issue#50 decision Monica,issue#51 dependency #50" ] || fail "the book must say why each waits and who clears it: $(db blocks)"
+
+# Milestones: a pack without an answer, only parked work left, and one that passed its last check. Each until it is done.
+export FACTORY_APPROVAL=pack
+FACTORY_NOW=2026-12-07T01:00:00Z db pack-send "G2 · Safety" <<<"# page" >/dev/null
+echo report | FACTORY_NOW=2026-12-07T01:00:00Z db final 3 pass "G1 · Store page" >/dev/null
+FACTORY_NOW=2026-12-09T09:00:00+07:00 factory/bin/stuck.sh > "$tmp/report.txt"
+grep -q "G2 · Safety: version 1 was sent 2026-12-07 and has no answer" "$tmp/report.txt" || fail "a pack without an answer: $(cat "$tmp/report.txt")"
+grep -q "G1 · Store page: passed its last check.*milestone.sh summary 3" "$tmp/report.txt" || fail "a finished milestone: $(cat "$tmp/report.txt")"
+[ "$(jq -r '"\(.approval) \(.packs[0].milestone)"' "$b")" = "pack G2 · Safety" ] || fail "the board must carry the waiting packs"
+FACTORY_NOW=2026-12-09T09:05:00+07:00 factory/bin/stuck.sh --mark-reported
+FACTORY_NOW=2026-12-09T15:00:00+07:00 factory/bin/stuck.sh > "$tmp/report.txt"
+! grep -q "has no answer\|passed its last check" "$tmp/report.txt" || fail "reminded and told: not again the same day: $(cat "$tmp/report.txt")"
+FACTORY_NOW=2026-12-10T09:00:00+07:00 factory/bin/stuck.sh | grep -q "has no answer" || fail "one reminder a day"
+unset FACTORY_APPROVAL
+rm "$FACTORY_STATE_DIR/stuck/last.json"
 echo '{' > "$FACTORY_STATE_DIR/stuck/since.json"
-[ "$(rc 2026-12-09T09:00:00+07:00)" = 0 ] || fail "a corrupt state file must not stop the precheck"
+[ "$(rc 2026-12-11T09:00:00+07:00)" = 0 ] || fail "a corrupt state file must not stop the precheck"
 r=0; GH_BADJSON=1 FACTORY_NOW=2026-12-08T09:00:00+07:00 factory/bin/stuck.sh --precheck >/dev/null 2>&1 || r=$?
 [ "$r" = 2 ] || fail "an answer that is not JSON must exit 2, got $r"
 r=0; GH_FAIL=1 FACTORY_NOW=2026-12-08T09:00:00+07:00 factory/bin/stuck.sh --precheck >/dev/null 2>&1 || r=$?

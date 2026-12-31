@@ -100,13 +100,13 @@ PY
 }
 row() { awk -F'\t' -v k="$1" '$1==k' "$TABLE"; }
 slot_of() { awk -F'\t' -v k="$1" '$1==k{print $2}' <<<"$SLOTS"; }
-ttl_of() { # section → lease minutes: the first matching "<glob>=<minutes>" of FACTORY_LEASE_TTL (config.sh), else 60
+ttl_of() { # section → lease minutes: the first matching "<glob>=<minutes>" of FACTORY_LEASE_TTL (config.sh), else 60, and 120 for the last check of a milestone
 	local p
 	for p in ${FACTORY_LEASE_TTL:-}; do
 		# shellcheck disable=SC2254
 		case "$1" in ${p%%=*}) echo "${p#*=}"; return ;; esac
 	done
-	echo 60
+	case "$1" in milestone) echo 120 ;; *) echo 60 ;; esac
 }
 
 SLOTS="$(slots)"
