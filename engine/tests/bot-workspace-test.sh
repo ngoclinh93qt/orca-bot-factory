@@ -2,6 +2,7 @@
 # Tests the sign-in check of bot-workspace.sh (#128) with a fake gh and a local origin, on a copy of factory/ in a temp repo.
 # Run when bot-workspace.sh or has-medic.sh changes: bash factory/tests/bot-workspace-test.sh
 set -uo pipefail
+export FACTORY_DISK_SWEEP=0 # tick.sh would sweep in the background, and report when the disk of this machine is low
 src="$(cd "$(dirname "$0")/.." && pwd -P)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 git init -q --bare "$tmp/origin.git"
