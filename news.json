@@ -1,4 +1,5 @@
 [
+  { "version": "0.9.1", "summary": "The Team panel opens on what happens now: a board of the work, a map of the bots, and every chat, one press away." },
   { "version": "0.9.0", "summary": "Work that goes round in circles is parked with the reason, every run says which model it really used, and one setting names the models you have." },
   { "version": "0.8.0", "summary": "Updates keep everything you changed, can be previewed and taken back, and wait for running work to finish." },
   { "version": "0.7.0", "summary": "Builders can finish one milestone before they start the next (off by default)." },
