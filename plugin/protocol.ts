@@ -1,5 +1,6 @@
 // The panel <-> worker contract, declared once: plugin/panel.tsx and plugin/worker.ts both read it.
 import type { BotState, ChatModel, Check, Editable, Job, JobKind, Live, RepoInfo, StationChange, TeamChange, TeamView } from './core'
+import type { Closed, NowView, Opened } from './now'
 import type { Choice, News } from './release'
 import type { Board, RowEdit, StationEdit } from './team'
 export {}
@@ -48,6 +49,12 @@ declare module 'orca' {
     /** The Team view: every bot with its stations, by stage, and the safety limits (read-only). `repo` defaults to
      *  the repository last chosen in either panel. */
     'team.get': { input: { repo?: string }; output: TeamView | null }
+    /** What the bots do now: the board, each bot, and their chats. `query` searches every chat, closed ones too. */
+    'now.get': { input: { repo?: string; query?: string }; output: NowView | null }
+    /** Opens in Orca the chat behind what was pressed. The panel never names a command, and a thread must be that bot's. */
+    'chat.open': { input: { repo: string; bot: string; thread?: string; task?: number }; output: Opened }
+    /** Closes chats, history kept; 'runs' is every finished run. Orca leaves open what is still in use. */
+    'chat.close': { input: { repo: string; chats: 'runs' | { bot: string; id: string }[] }; output: Closed }
     /** One station's new schedule, model chain, effort or precheck: the diff and problems, written only with `apply`. */
     'team.station': { input: { repo: string; key: string; edit: StationEdit; hash: string; apply?: boolean }; output: StationChange }
     /** The whole board: every station row (added, removed, changed), the team and the columns. Checks and diffs it; with

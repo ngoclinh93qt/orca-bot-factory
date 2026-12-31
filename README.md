@@ -123,13 +123,24 @@ steps, for a repository Orca already knows.
    automation, and a watch that tells you if Nhịp is ever switched off. **Pause** and **Resume** stop
    and restart dispatching.
 
-A second panel, **Bot Factory · Team**, shows the whole team at once and is its editor: one row per bot (its face, role
+A second panel, **Bot Factory · Team**, shows what the bots do now. Press a task, a bot or a chat and the right chat opens in Orca.
+It reads this machine only, so looking costs no tokens.
+
+- **Board**: every task from Idea to Done, who holds it, what it waits for, and what needs you.
+- **Bot map**: you, the coordinator, the bots you talk to and the pipeline, with their open chats.
+- **Threads**: every chat with its state and why, a search, and one button that closes the finished runs (their history is kept).
+
+<img src="docs/images/board.jpg" alt="The Board tab with sample tasks: a row of bots, one task that needs a decision, and six columns from Idea to Done" width="100%">
+<img src="docs/images/bot-map.jpg" alt="The Bot map tab with sample chats: you, the coordinator, the bots with their chats, and the pipeline from queue to release" width="100%">
+<img src="docs/images/threads.jpg" alt="The Threads tab with sample chats, each with its bot, state and reason" width="100%">
+
+Its **Stations** tab shows the whole team at once and is its editor: one row per bot (its face, role
 and whether Orca has it with its factory soul), one column per stage of the workflow, and in each cell the bot's
 stations with their schedule in words, "when there is work" for stations with a precheck, and the model chain they fall
 back through. A strip below shows when each scheduled station runs in the day; the safety limits in `factory/config.sh`
 (rounds, protected paths, how many PRs and runs at once) are shown but not edited.
 
-Everything on the board can be changed, then saved at once:
+Everything in Stations can be changed, then saved at once:
 
 - **Bots**: add a bot, rename it (its stations move with it), change its role and purpose, reorder or remove it (with
   its stations). A new bot still has to be created in Orca under the same name (the setup panel, step 4).

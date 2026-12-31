@@ -122,9 +122,10 @@ export EVENTS="$tmp/events"
 git -C "$tmp/repo" add -A && git -C "$tmp/repo" -c user.email=t@t -c user.name=t commit -qm base
 git -C "$tmp/repo" worktree add -q --detach "$tmp/repo-wt/bot-builder-opus-1" && git -C "$tmp/repo" worktree add -q --detach "$tmp/repo-wt/bot-review-1"
 export FACTORY_REPO_ROOT="$tmp/repo-wt/bot-builder-opus-1"
-# claims <offset>…: one event per offset from now (date -v), in order; a "u" prefix (u-10S) makes it the label's removal.
-claims() { local t e; for t in "$@"; do e=labeled; [ "${t#u}" = "$t" ] || { e=unlabeled; t="${t#u}"; }
-	echo "$e $(date -u -v"$t" +%Y-%m-%dT%H:%M:%SZ)"; done | jq -R 'split(" ") | {event:.[0],label:{name:"factory:building"},created_at:.[1]}' | jq -s . >"$EVENTS"; }
+# claims <offset>…: one event per offset (date -v) from when the worktree was made, not from now: on a slow machine the cases
+# before this one can take longer than the offsets. A "u" prefix (u-10S) makes it the label's removal.
+claims() { local t e made; made="$(stat -f %B "$(git -C "$FACTORY_REPO_ROOT" rev-parse --absolute-git-dir)")"; for t in "$@"; do e=labeled; [ "${t#u}" = "$t" ] || { e=unlabeled; t="${t#u}"; }
+	echo "$e $(date -u -r "$made" -v"$t" +%Y-%m-%dT%H:%M:%SZ)"; done | jq -R 'split(" ") | {event:.[0],label:{name:"factory:building"},created_at:.[1]}' | jq -s . >"$EVENTS"; }
 # fresh [ws…]: an empty run log but for the claims of #7 (issue and rework PR) that claim.sh logs from each run's worktree.
 fresh() { local r w; : >"$runs"; for w in "${@:-bot-builder-opus-1}"; do for r in issue#7 pr#7; do
 	jq -cn --arg r "$r" --arg w "$w" '{schema:"bot-run-log/1",station:"builder-opus",ref:$r,result:"claimed",ws:$w,note:""}' >>"$runs"; done; done; }
