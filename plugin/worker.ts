@@ -10,6 +10,7 @@ import {
   saveTeam, setBotModel, setPaused, startJob, stateDir, takeFocus, teamNames, teamView, updateReady, writeFactoryFile, type ChatModel, type Editable, type Env, type Job, type JobKind, type RepoInfo
 } from './core'
 import { backTo, DAY, gitSource, localNews, newestRelease, newsBetween, newsList, shouldTell, unfinished, updatePlugin, type Choice, type News, type Notice } from './release'
+import { closeChats, nowView, openFor } from './now'
 import { listNeeds, messages, needsOf, readBoard, type RepoNeeds } from './notify'
 
 const KINDS: JobKind[] = ['install', 'update', 'preview', 'back', 'tests', 'github', 'golive']
@@ -324,6 +325,32 @@ export function activateWith(orca: OrcaWorkerApi, env: Env, firstLookMs = FIRST_
     if (!info.installed) return null
     await remember(pick)
     return teamView(env, pick)
+  })
+
+  // ---------- what happens now: the Board, Bot map and Threads tabs ----------
+
+  orca.panels.handle('now.get', async ({ repo, query }) => {
+    const pick = typeof repo === 'string' && repo ? repo : await orca.storage.get(LAST_REPO)
+    if (typeof pick !== 'string' || !pick) return null
+    const info = await repoArg(pick)
+    return info.installed ? nowView(env, info.path, typeof query === 'string' ? query.trim().slice(0, 80) : '') : null
+  })
+
+  orca.panels.handle('chat.open', async ({ repo, bot, thread, task }) => {
+    const info = await repoArg(repo)
+    if (!info.installed) throw bad('install the factory first')
+    if (typeof bot !== 'string' || !bot) throw bad('name a bot')
+    if (thread !== undefined && typeof thread !== 'string') throw bad('name a thread')
+    if (task !== undefined && !Number.isInteger(task)) throw bad('name a task by its number')
+    return openFor(env, info.path, { bot, ...(thread ? { thread } : {}), ...(task !== undefined ? { task } : {}) })
+  })
+
+  orca.panels.handle('chat.close', async ({ repo, chats }) => {
+    const info = await repoArg(repo)
+    if (!info.installed) throw bad('install the factory first')
+    if (chats === 'runs') return closeChats(env, info.path, 'runs')
+    if (!Array.isArray(chats) || !chats.length || chats.length > 200 || chats.some((c) => typeof c?.id !== 'string' || typeof c?.bot !== 'string')) throw bad('name the chats to close')
+    return closeChats(env, info.path, chats)
   })
 
   orca.panels.handle('team.station', async ({ repo, key, edit, hash, apply }) => {
