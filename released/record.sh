@@ -31,7 +31,7 @@ for rel, p in files("bots"):
 PY
 }
 for t in $tags; do
-	d="$out/$t"; mkdir "$d"; git archive "$t" | tar -x -C "$d"
+	d="$out/$t"; mkdir "$d"; git archive -o "$out/a.tar" "$t"; tar -x -f "$out/a.tar" -C "$d" # not a pipe: it fails when tar stops reading first
 	tree "$d" >>"$out/files"
 	for l in "$d"/lines/*/; do
 		l="$(basename "$l")"; mkdir -p "$out/text/$l"

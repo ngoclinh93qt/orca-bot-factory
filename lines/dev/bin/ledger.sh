@@ -52,7 +52,8 @@ fi
 snap="$common/factory/main/$sha"
 if [ ! -d "$snap" ]; then
 	tmp="$snap.tmp.$$"; mkdir -p "$tmp"
-	git_ archive "$sha" factory | tar -x -C "$tmp" || { rm -rf "$tmp"; die "could not snapshot factory/ at $sha"; }
+	# Not a pipe: tar can stop reading before git has written all, and pipefail then calls a good copy a failure.
+	{ git_ archive -o "$tmp/.tar" "$sha" factory && tar -x -f "$tmp/.tar" -C "$tmp" && rm -f "$tmp/.tar"; } || { rm -rf "$tmp"; die "could not snapshot factory/ at $sha"; }
 	[ -d "$snap" ] && rm -rf "$tmp" || mv "$tmp" "$snap"
 	# Older snapshots: a run may still be inside one, so only those unused for a day go (each use touches its snapshot).
 	find "$common/factory/main" -mindepth 1 -maxdepth 1 -type d -mtime +1 ! -name "$sha" -exec rm -rf {} + 2>/dev/null || true

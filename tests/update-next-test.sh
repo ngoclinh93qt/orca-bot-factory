@@ -5,7 +5,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib.sh"
 fake_orca
-next="$T/next"; mkdir "$next"; (cd "$here" && git ls-files -co --exclude-standard | tar -c -T - -f -) | tar -x -C "$next"
+next="$T/next"; mkdir "$next"; (cd "$here" && git ls-files -co --exclude-standard | tar -c -T - -f "$T/next.tar") && tar -x -f "$T/next.tar" -C "$next"
 sed -i '' 's/"version": "[0-9.]*"/"version": "9.0.0"/' "$next/orca-plugin.json"
 echo '[{"version":"9.0.0","summary":"The next one."}]' >"$next/news.json"
 L="$next/lines/dev"; mkdir "$L/migrations"

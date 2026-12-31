@@ -7,7 +7,7 @@ check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected 
 has() { if grep -qF -- "$2" <<<"$3"; then echo "ok   $1"; else echo "FAIL $1: '$2' not in: $(tail -5 <<<"$3")"; fails=$((fails+1)); fi; }
 done_() { [ "$fails" -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }; }
 release() { # version → a folder with that release's files
-	[ -d "$T/src/$1" ] || { mkdir -p "$T/src/$1" && git -C "$here" archive "v$1" | tar -x -C "$T/src/$1"; } || exit 1
+	[ -d "$T/src/$1" ] || { mkdir -p "$T/src/$1" && git -C "$here" archive -o "$T/src/$1.tar" "v$1" && tar -x -f "$T/src/$1.tar" -C "$T/src/$1"; } || exit 1
 	echo "$T/src/$1"
 }
 old_repo() { # name version → a repository with that release installed, committed and pushed to a local origin; prints its path
