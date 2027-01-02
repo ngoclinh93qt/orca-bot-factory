@@ -10,7 +10,7 @@ git init -q -b main "$tmp/repo" && git -C "$tmp/repo" remote add origin "$tmp/or
 cp -R "$src" "$tmp/repo/factory"
 sed -i.bak "s|^FACTORY_MAIN_CHECKOUT=.*|FACTORY_MAIN_CHECKOUT=\"$tmp/repo\"|" "$tmp/repo/factory/config.sh"; rm -f "$tmp/repo/factory/config.sh.bak"
 # Model limits are not under test: tick.sh must not ask the real machine.
-printf '#!/bin/sh\nexit 1\n' >"$tmp/repo/factory/bin/fable-limited.sh"; printf '#!/bin/sh\nexit 1\n' >"$tmp/repo/factory/bin/codex-limited.sh"
+printf '#!/bin/sh\nexit 1\n' >"$tmp/repo/factory/bin/fable-limited.sh"; printf '#!/bin/sh\nexit 1\n' >"$tmp/repo/factory/bin/codex-limited.sh"; printf '#!/bin/sh\nexit 1\n' >"$tmp/repo/factory/bin/claude-limited.sh"
 # origin/main carries factory/, so lease.sh goes through the real ledger launcher, as in a real run.
 git -C "$tmp/repo" add -A >/dev/null && git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -q -m init && git -C "$tmp/repo" push -q origin main
 git -C "$tmp/repo" fetch -q origin
@@ -84,6 +84,7 @@ ORCA="$tmp/orca" SLOT="$tmp/slot" FACTORY_STATIONS="$tmp/stations.tsv" TICK_NOW=
 check "K3 next slot after recovery: station dispatched, no lease-ttl" "1 0" "$(jq -s '[.[]|select(.station=="nhip" and .ref=="qa")]|"\([.[]|select(.result=="dispatched")]|length) \([.[]|select(.result|startswith("lease-"))]|length)"' -r "$runs")"
 # #253 K3: the outage is reported and the stopped run left no lease to expire, so the Medic precheck asks for no run.
 "$bin/has-medic.sh" >/dev/null 2>&1; check "#253 K3 after the stopped run and the tick: no Medic run for that lease" 1 "$?"
+sleep 1  # auth-cleared (written by the tick) must be strictly older than the blocked line below
 rm -f "$st/nhip/qa.lease"; : >"$runs"; git -C "$tmp/repo" remote set-url origin "$tmp/missing.git"
 GH_FAIL=1 "$bin/bot-workspace.sh" qa >/dev/null 2>&1   # back to the outage for K4
 

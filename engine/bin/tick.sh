@@ -329,9 +329,11 @@ for k in $due; do
 	[ "$noslot" = 0 ] || { wait_slot "$k"; continue; }
 	[ $(($(date +%s) - TICK_T0)) -lt "$BUDGET" ] || break
 	rc=0
-	set +e
+	# The outer ERR trap is off around the subshell: bash 5 fires it for any non-zero subshell, and 3 ("no slot") is not an error.
+	set +e; trap - ERR
 	(trap 'err "station $k: error $? at tick.sh:$LINENO: $BASH_COMMAND"; exit 2' ERR; set -e; station "$k" "$s")
 	rc=$?; set -e
+	trap 'err "error $? at tick.sh:$LINENO: $BASH_COMMAND"; alarm "tick.sh failed midway"; verdict' ERR
 	case "$rc" in 0 | 4) ;; 3) noslot=1; wait_slot "$k" ;; *) alarm "station $k failed (code $rc)" ;; esac
 done
 # A long wait for a machine slot (#286): slot-wait holds "<episode start> <last wait> <alarmed 0|1>". The episode starts at a tick
