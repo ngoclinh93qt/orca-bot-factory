@@ -2,11 +2,26 @@
 # Tests tick.sh (Nhịp, #118) with a fake clock (TICK_NOW), a fake station table and fake orca/gh/slot.sh/limits, on a copy of factory/ in a temp repo.
 # No network, no real automations. Run when tick.sh, lease.sh or stations.tsv change: bash factory/tests/tick-test.sh
 set -uo pipefail
+export TZ=Asia/Ho_Chi_Minh # run names show the machine's local time; the expected strings are in this zone
 export FACTORY_DISK_SWEEP=0 # tick.sh would start disk-sweep.sh in the background; it has its own test
 export FACTORY_LEDGER_DIRECT=1 # test this copy of factory/bin, not origin/main (ledger.sh, #195)
-src="$(cd "$(dirname "$0")/.." && pwd -P)"
-export T; T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+src="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd -P)"
+# Refuse to copy the disk root: if $0 has no directory (e.g. bash -c "$(cat tick-test.sh)" run from /),
+# dirname is . and src resolves to /. Only the factory/ dir (containing bin/tick.sh) is safe to copy.
+if [ -z "$src" ] || [ "$src" = "/" ] || [ ! -f "$src/bin/tick.sh" ]; then
+  echo "tick-test: src resolved to '${src:-}' (not the factory/ dir); refusing to copy. Run as: bash factory/tests/tick-test.sh" >&2
+  exit 1
+fi
+# Keep the temp repo off the small internal disk: use the 2 TB disk when mounted (or TICK_TEST_TMPDIR), else TMPDIR.
+tmpbase="${TICK_TEST_TMPDIR:-}"
+if [ -z "$tmpbase" ]; then
+  if [ -d /Volumes/2TB_Disk ] && [ -w /Volumes/2TB_Disk ]; then tmpbase=/Volumes/2TB_Disk/tmp; else tmpbase="${TMPDIR:-/tmp}"; fi
+fi
+mkdir -p "$tmpbase" 2>/dev/null || tmpbase="${TMPDIR:-/tmp}"
+[ -w "$tmpbase" ] || tmpbase="${TMPDIR:-/tmp}"
+export T; T="$(mktemp -d "${tmpbase%/}/tick-test.XXXXXX")" || exit 1; trap 'rm -rf "$T"' EXIT
 git init -q "$T/repo" && cp -R "$src" "$T/repo/factory"
+cat "$T/repo/factory/tests/fixtures/test-config.sh" >>"$T/repo/factory/config.sh"
 bin="$T/repo/factory/bin"; N="$T/repo/.git/factory/nhip"; runs="$T/repo/.git/factory/runs.jsonl"
 # Fake gh: only `gh auth status` (the tick's access check, #246) is used; GH_FAIL=1 means signed out.
 gh() { [ "$1 $2" = "auth status" ] && [ -z "${GH_FAIL:-}" ] && return 0; echo "fake gh: signed out or not used in this test: $*" >&2; return 1; }

@@ -2,8 +2,8 @@
 # Engine library for every factory script (any line). Scripts keep the books; agents do the thinking.
 # A line adds its own helpers in factory/bin/lib-line.sh, sourced at the end.
 set -Eeuo pipefail
-# Orca runs bots with a minimal PATH: add Homebrew to get gh.
-export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# Orca runs bots with a minimal PATH: add Homebrew to get gh. Skip when Homebrew is already in PATH (a caller or a test's own PATH order stays first; e.g. a fake claude/codex in tests/bin).
+case ":$PATH:" in *":/opt/homebrew/bin:"*) ;; *) export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" ;; esac
 trap 'rc=$?; msg="factory: error $rc at ${BASH_SOURCE[0]##*/}:$LINENO: $BASH_COMMAND"; echo "$msg" >&2; echo "$(date -u +%FT%TZ) $msg" >> "${STATE_DIR:-/tmp}/logs/errors.log" 2>/dev/null' ERR
 command -v gh >/dev/null || { echo "factory: gh not found" >&2; exit 1; }
 FACTORY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
